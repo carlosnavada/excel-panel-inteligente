@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" 
-           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
            xsi:type="TaskPaneApp">
   <Id>12345678-1234-1234-1234-123456789abc</Id>
   <Version>1.0.0.0</Version>
@@ -18,4 +19,67 @@
     <SourceLocation DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/index.html" />
   </DefaultSettings>
   <Permissions>ReadWriteDocument</Permissions>
+
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="GetStarted.Title"/>
+            <Description resid="GetStarted.Description"/>
+            <LearnMoreUrl resid="GetStarted.LearnMoreUrl"/>
+          </GetStarted>
+          <FunctionFile resid="Taskpane.Url"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="GrupoPanel">
+                <Label resid="Grupo.Label"/>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16x16"/>
+                  <bt:Image size="32" resid="Icon.32x32"/>
+                  <bt:Image size="80" resid="Icon.80x80"/>
+                </Icon>
+                <Control xsi:type="Button" id="BotonPanel">
+                  <Label resid="Boton.Label"/>
+                  <Supertip>
+                    <Title resid="Boton.Label"/>
+                    <Description resid="Boton.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16x16"/>
+                    <bt:Image size="32" resid="Icon.32x32"/>
+                    <bt:Image size="80" resid="Icon.80x80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>PanelId</TaskpaneId>
+                    <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16x16" DefaultValue="https://via.placeholder.com/16"/>
+        <bt:Image id="Icon.32x32" DefaultValue="https://via.placeholder.com/32"/>
+        <bt:Image id="Icon.80x80" DefaultValue="https://via.placeholder.com/80"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Taskpane.Url" DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/index.html"/>
+        <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://github.com/carlosnavada"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Grupo.Label" DefaultValue="Mi Panel"/>
+        <bt:String id="Boton.Label" DefaultValue="Abrir Panel"/>
+        <bt:String id="GetStarted.Title" DefaultValue="Panel Inteligente"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="Boton.Tooltip" DefaultValue="Abre el panel de tareas inteligente"/>
+        <bt:String id="GetStarted.Description" DefaultValue="Panel de tareas adaptable y seguro"/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
 </OfficeApp>
