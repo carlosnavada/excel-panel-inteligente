@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xsi:type="TaskPaneApp">
-  <Id>aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee</Id>
+  <Id>f47ac10b-58cc-4372-a567-0e02b2c3d479</Id>
   <Version>1.0.0.0</Version>
   <ProviderName>Carlos Navada</ProviderName>
   <DefaultLocale>es-ES</DefaultLocale>
   <DisplayName DefaultValue="Panel Inteligente Excel"/>
   <Description DefaultValue="Panel de tareas adaptable y seguro."/>
-  <IconUrl DefaultValue="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="/>
-  <HighResolutionIconUrl DefaultValue="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="/>
+  <IconUrl DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/icon.png"/>
+  <HighResolutionIconUrl DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/icon.png"/>
   <SupportUrl DefaultValue="https://github.com/carlosnavada"/>
   <Hosts>
     <Host Name="Workbook"/>
@@ -50,9 +50,9 @@
     </Hosts>
     <Resources>
       <bt:Images>
-        <bt:Image id="Icon.16" DefaultValue="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="/>
-        <bt:Image id="Icon.32" DefaultValue="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="/>
-        <bt:Image id="Icon.80" DefaultValue="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="/>
+        <bt:Image id="Icon.16" DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/icon.png"/>
+        <bt:Image id="Icon.32" DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/icon.png"/>
+        <bt:Image id="Icon.80" DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/icon.png"/>
       </bt:Images>
       <bt:Urls>
         <bt:Url id="Taskpane.Url" DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/index.html"/>
