@@ -2,20 +2,19 @@
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" 
            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" 
            xsi:type="TaskPaneApp">
-  <Id>a1b2c3d4-e5f6-7890-g1h2-i3j4k5l6m7n8</Id>
+  <Id>12345678-1234-1234-1234-123456789abc</Id>
   <Version>1.0.0.0</Version>
-  <ProviderName>Usuario Seguro</ProviderName>
+  <ProviderName>Carlos Navada</ProviderName>
   <DefaultLocale>es-ES</DefaultLocale>
   <DisplayName DefaultValue="Panel Inteligente Excel" />
   <Description DefaultValue="Panel de tareas adaptable y seguro." />
   <IconUrl DefaultValue="https://via.placeholder.com/32" />
   <HighResolutionIconUrl DefaultValue="https://via.placeholder.com/80" />
-  <SupportUrl DefaultValue="https://github.com" />
+  <SupportUrl DefaultValue="https://github.com/carlosnavada" />
   <Hosts>
     <Host Name="Workbook" />
   </Hosts>
   <DefaultSettings>
-    <!-- REEMPLAZA ESTO EN EL PASO 3 -->
     <SourceLocation DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/index.html" />
   </DefaultSettings>
   <Permissions>ReadWriteDocument</Permissions>
