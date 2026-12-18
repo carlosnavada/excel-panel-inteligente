@@ -12,9 +12,7 @@
   <IconUrl DefaultValue="https://via.placeholder.com/32" />
   <HighResolutionIconUrl DefaultValue="https://via.placeholder.com/80" />
   <SupportUrl DefaultValue="https://github.com/carlosnavada" />
-  <Hosts>
-    <Host Name="Workbook" />
-  </Hosts>
+  <Hosts><Host Name="Workbook" /></Hosts>
   <DefaultSettings>
     <SourceLocation DefaultValue="https://carlosnavada.github.io/excel-panel-inteligente/index.html" />
   </DefaultSettings>
@@ -31,7 +29,7 @@
           </GetStarted>
           <FunctionFile resid="Taskpane.Url"/>
           <ExtensionPoint xsi:type="PrimaryCommandSurface">
-            <OfficeTab id="TabHome">
+            <CustomTab id="TabPanel">
               <Group id="GrupoPanel">
                 <Label resid="Grupo.Label"/>
                 <Icon>
@@ -56,7 +54,13 @@
                   </Action>
                 </Control>
               </Group>
-            </OfficeTab>
+              <Label resid="Tab.Label"/>
+              <Icon>
+                <bt:Image size="16" resid="Icon.16x16"/>
+                <bt:Image size="32" resid="Icon.32x32"/>
+                <bt:Image size="80" resid="Icon.80x80"/>
+              </Icon>
+            </CustomTab>
           </ExtensionPoint>
         </DesktopFormFactor>
       </Host>
@@ -72,6 +76,7 @@
         <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="https://github.com/carlosnavada"/>
       </bt:Urls>
       <bt:ShortStrings>
+        <bt:String id="Tab.Label" DefaultValue="Panel Inteligente"/>
         <bt:String id="Grupo.Label" DefaultValue="Mi Panel"/>
         <bt:String id="Boton.Label" DefaultValue="Abrir Panel"/>
         <bt:String id="GetStarted.Title" DefaultValue="Panel Inteligente"/>
