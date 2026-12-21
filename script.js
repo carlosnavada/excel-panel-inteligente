@@ -101,12 +101,41 @@ async function formatoMoneda(){ await ejecutar(async c=>{const r=c.workbook.getS
 async function resaltarCelda(){ await ejecutar(async c=>{const r=c.workbook.getSelectedRange();r.format.fill.color="#FFF2CC";},"Celda resaltada."); }
 async function limpiarFormato(){ await ejecutar(async c=>{const r=c.workbook.getSelectedRange();r.clear(Excel.ClearApplyTo.formats);},"Formato limpiado."); }
 async function escribirHola(){ await ejecutar(async c=>{const r=c.workbook.getSelectedRange();r.values=[["Hola desde el Panel"]];},"Texto insertado."); }
-async function anadirIVA(){
-  await ejecutar(async c=>{
-    const r=c.workbook.getSelectedRange(); const col=r.columnCount; const fila=r.rowIndex;
-    const destino=c.workbook.getSelectedRange().getOffsetRange(0,col);
-    destino.values=[["IVA"]]; destino.format.font.bold=true;
-  },"Columna IVA añadida.");
+async function anadirIVA() {
+  try {
+    await Excel.run(async (context) => {
+      const hoja = context.workbook.worksheets.getActiveWorksheet();
+      const tablas = hoja.tables; tablas.load("items");
+      await context.sync();
+
+      if (tablas.items.length > 0) {
+        // Hay tabla: se añade columna real al final
+        const tabla = tablas.items[0];
+        const nueva = tabla.columns.add("IVA", false); // false = sin datos iniciales
+        await context.sync();
+        // Rellenar la columna con fórmula (21% sobre "Importe" si existe)
+        const datos = tabla.getDataBodyRange(); datos.load("rowCount,values");
+        await context.sync();
+        const encabezados = tabla.getHeaderRowRange().values[0].map(h => String(h).toLowerCase());
+        const idxImporte = encabezados.findIndex(h => h.includes("importe") || h.includes("base"));
+        if (idxImporte >= 0) {
+          const colLetra = tabla.getHeaderRowRange().getCell(0, idxImporte).address.split("!")[1].replace(/\d+/g,"");
+          nueva.getDataBodyRange().formulas = Array.from({length: datos.rowCount}, (_,i) => [ "="+colLetra+(i+2)+"*0.21" ]);
+        }
+        await context.sync();
+        feedback("Columna IVA añadida a la tabla.", true);
+      } else {
+        // Sin tabla: escribir "IVA" en la primera columna vacía de la fila 1
+        const usado = hoja.getUsedRange(); usado.load("columnCount,rowCount");
+        await context.sync();
+        const encabezado = hoja.getCell(0, usado.columnCount);
+        encabezado.values = [["IVA"]];
+        encabezado.format.font.bold = true;
+        await context.sync();
+        feedback("Encabezado IVA añadido a la derecha del rango.", true);
+      }
+    });
+  } catch (e) { feedback("Error: " + e.message, false); }
 }
 async function mostrarHojas(){
   await Excel.run(async c=>{ const ws=c.workbook.worksheets; ws.load("items/name"); await c.sync();
