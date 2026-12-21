@@ -1,26 +1,42 @@
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=Edge">
     <title>Panel Inteligente</title>
-    <!-- Biblioteca oficial de Office.js (Obligatoria) -->
     <script src="https://appsforoffice.microsoft.com/lib/1.1/hosted/office.js"></script>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main class="panel-container">
-    <header class="panel-header"><h3>🛠️ Panel Inteligente</h3></header>
-    <section class="panel-content">
-      <div class="diagnostico">
-        <p class="diag-title">🔍 Análisis del libro</p>
-        <ul id="lista-diagnostico"></ul>
-      </div>
-      <p class="section-title" id="titulo-seccion">Herramientas</p>
-      <div id="botones-dinamicos"></div>
-      <p id="estado" class="status-text"></p>
-    </section>
-  </main>
-  <script src="script.js"></script>
+    <main class="panel-container">
+        <header class="panel-header">
+            <h3>🛠️ Panel Inteligente</h3>
+        </header>
+
+        <section class="panel-content">
+            <!-- 1. DIAGNÓSTICO -->
+            <div class="card">
+                <p class="card-title">🔍 Análisis del libro</p>
+                <ul id="lista-diagnostico" class="info-list"></ul>
+            </div>
+
+            <!-- 2. FORMULARIO DINÁMICO -->
+            <div id="bloque-form" class="card" style="display:none;">
+                <p class="card-title">📝 Nuevo registro</p>
+                <p id="form-origen" class="info-text"></p>
+                <div id="campos-form"></div>
+                <button class="btn-primary" onclick="acciones.anadirRegistro()">➕ Añadir registro</button>
+            </div>
+
+            <!-- 3. HERRAMIENTAS -->
+            <div class="card">
+                <p class="card-title" id="titulo-herramientas">⚙️ Herramientas</p>
+                <div id="contenedor-botones"></div>
+            </div>
+
+            <p id="estado" class="status-text"></p>
+        </section>
+    </main>
+    <script src="script.js"></script>
 </body>
 </html>
