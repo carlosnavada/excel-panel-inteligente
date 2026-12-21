@@ -9,31 +9,18 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <main class="panel-container">
-        <header class="panel-header"><h3>🛠️ Panel Inteligente</h3></header>
-        <section class="panel-content">
-            <div class="diagnostico">
-                <p class="diag-title">🔍 Análisis del libro</p>
-                <ul id="lista-diagnostico"></ul>
-            </div>
-            <div id="acciones-factura" class="action-group" style="display:none;">
-                <p class="section-title">Herramientas de Facturación</p>
-                <button class="btn-primary" onclick="insertarFecha()">📅 Insertar fecha de hoy</button>
-                <button class="btn-secondary" onclick="formatoMoneda()">💰 Formatear como moneda</button>
-            </div>
-            <div id="acciones-inventario" class="action-group" style="display:none;">
-                <p class="section-title">Herramientas de Inventario</p>
-                <button class="btn-primary" onclick="resaltarCelda()">🎨 Resaltar celda activa</button>
-                <button class="btn-secondary" onclick="limpiarFormato()">🧹 Limpiar formato</button>
-            </div>
-            <div id="acciones-genericas" class="action-group" style="display:none;">
-                <p class="section-title">Herramientas Generales</p>
-                <button class="btn-primary" onclick="escribirHola()">✏️ Escribir "Hola"</button>
-                <button class="btn-secondary" onclick="mostrarHojas()">📑 Listar hojas</button>
-            </div>
-            <p id="estado" class="status-text"></p>
-        </section>
-    </main>
-    <script src="script.js"></script>
+  <main class="panel-container">
+    <header class="panel-header"><h3>🛠️ Panel Inteligente</h3></header>
+    <section class="panel-content">
+      <div class="diagnostico">
+        <p class="diag-title">🔍 Análisis del libro</p>
+        <ul id="lista-diagnostico"></ul>
+      </div>
+      <p class="section-title" id="titulo-seccion">Herramientas</p>
+      <div id="botones-dinamicos"></div>
+      <p id="estado" class="status-text"></p>
+    </section>
+  </main>
+  <script src="script.js"></script>
 </body>
 </html>
