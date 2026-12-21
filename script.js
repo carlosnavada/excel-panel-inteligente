@@ -1,11 +1,18 @@
-// Inicialización OBLIGATORIA para add-ins independientes
+// ====== CONFIGURACIÓN DE HERRAMIENTAS (añade líneas aquí) ======
+// when(perfil, columnas) decide si el botón aparece en ese modo.
+const HERRAMIENTAS = [
+  { id:"fecha",    label:"📅 Insertar fecha de hoy", perfil:["factura"],        handler: insertarFecha },
+  { id:"moneda",   label:"💰 Formatear como moneda", perfil:["factura"],        handler: formatoMoneda },
+  { id:"iva",      label:"🧮 Añadir columna IVA",    perfil:["factura"],        handler: anadirIVA },
+  { id:"resaltar", label:"🎨 Resaltar celda activa", perfil:["inventario"],     handler: resaltarCelda },
+  { id:"limpiar",  label:"🧹 Limpiar formato",       perfil:["inventario","generico"], handler: limpiarFormato },
+  { id:"hola",     label:"✏️ Escribir 'Hola'",       perfil:["generico"],       handler: escribirHola },
+  { id:"hojas",    label:"📑 Listar hojas",          perfil:["generico","factura","inventario"], handler: mostrarHojas },
+];
+
+// ====== INICIALIZACIÓN OBLIGATORIA ======
 Office.onReady((info) => {
-  if (info.host === Office.HostType.Excel) {
-    console.log("Office.js listo. Host: Excel");
-    analizarLibro();
-  } else {
-    console.warn("Este add-in solo funciona en Excel. Host detectado: " + info.host);
-  }
+  if (info.host === Office.HostType.Excel) analizarLibro();
 });
 
 async function analizarLibro() {
@@ -13,82 +20,100 @@ async function analizarLibro() {
     await Excel.run(async (context) => {
       const wb = context.workbook;
       wb.load("name");
-      const hojas = wb.worksheets; hojas.load("items/name");
-      const rangosNombrados = wb.names; rangosNombrados.load("items/name");
+      const hojas = wb.worksheets; hojas.load("items/name,items/visibility");
+      const rangos = wb.names; rangos.load("items/name");
       const tablas = wb.tables; tablas.load("items/name");
       const hojaActiva = wb.worksheets.getActiveWorksheet(); hojaActiva.load("name");
-      const cfg = wb.names.getItemOrNullObject("PANEL_CONFIG");
-      cfg.load("isNullObject");
+      const cfgRango = wb.names.getItemOrNullObject("PANEL_CONFIG"); cfgRango.load("isNullObject");
+      const hojaConfig = wb.worksheets.getItemOrNullObject("_config"); hojaConfig.load("isNullObject");
       await context.sync();
 
-      let modoConfig = "";
-      if (!cfg.isNullObject) {
-        const r = cfg.getRange(); r.load("values");
+      // 1) Hoja oculta _config (prioridad máxima)
+      let perfil = "";
+      let fuente = "";
+      if (!hojaConfig.isNullObject) {
+        const usado = hojaConfig.getUsedRange(); usado.load("values");
         await context.sync();
-        modoConfig = String(r.values[0][0]).trim().toLowerCase();
+        const mapa = {};
+        usado.values.forEach(r => { if (r[0]) mapa[String(r[0]).trim().toLowerCase()] = String(r[1]||"").trim().toLowerCase(); });
+        if (mapa["perfil"]) { perfil = mapa["perfil"]; fuente = "hoja _config"; }
+      }
+      // 2) Rango PANEL_CONFIG
+      if (!perfil && !cfgRango.isNullObject) {
+        const r = cfgRango.getRange(); r.load("values"); await context.sync();
+        perfil = String(r.values[0][0]).trim().toLowerCase(); fuente = "rango PANEL_CONFIG";
       }
 
-      const nombresHojas = hojas.items.map(h => h.name);
-      const nombresTablas = tablas.items.map(t => t.name);
-      const nombresRangos = rangosNombrados.items.map(n => n.name);
-      const nombreLibro = wb.name.toLowerCase();
-      const nombreHoja = hojaActiva.name.toLowerCase();
+      // 3) Detección por columnas de encabezado de la hoja activa
+      let columnas = [];
+      if (!perfil) {
+        const fila1 = hojaActiva.getUsedRange().getRow(0); fila1.load("values");
+        await context.sync();
+        columnas = (fila1.values[0] || []).map(c => String(c).trim().toLowerCase());
+        const tiene = (...claves) => columnas.some(c => claves.includes(c));
+        if (tiene("importe","iva","cliente","base imponible","total")) { perfil = "factura"; fuente = "columnas de encabezado"; }
+        else if (tiene("referencia","cantidad","stock","sku","ubicación","ubicacion")) { perfil = "inventario"; fuente = "columnas de encabezado"; }
+      }
 
-      const ul = document.getElementById("lista-diagnostico");
-      ul.innerHTML = "";
-      const add = (txt, esModo = false) => {
-        const li = document.createElement("li");
-        if (esModo) li.className = "modo";
-        li.innerText = txt; ul.appendChild(li);
-      };
+      // 4) Fallback por nombre de libro/hoja/tabla
+      if (!perfil) {
+        const nl = wb.name.toLowerCase(), nh = hojaActiva.name.toLowerCase();
+        const tn = tablas.items.map(t => t.name.toLowerCase());
+        if (nl.includes("factura") || nl.includes("invoice") || tn.some(t=>t.includes("factura"))) { perfil="factura"; fuente="nombre libro/tabla"; }
+        else if (nl.includes("inventario") || nh.includes("inventario") || tn.some(t=>t.includes("stock"))) { perfil="inventario"; fuente="nombre libro/hoja/tabla"; }
+        else { perfil="generico"; fuente="modo por defecto"; }
+      }
+
+      // Diagnóstico
+      const ul = document.getElementById("lista-diagnostico"); ul.innerHTML = "";
+      const add = (t, m=false) => { const li=document.createElement("li"); if(m) li.className="modo"; li.innerText=t; ul.appendChild(li); };
       add("📕 Libro: " + wb.name);
       add("📗 Hoja activa: " + hojaActiva.name);
-      add("🔗 Rangos: " + (nombresRangos.length ? nombresRangos.join(", ") : "ninguno"));
-      add("📊 Tablas: " + (nombresTablas.length ? nombresTablas.join(", ") : "ninguna"));
+      add("🔎 Perfil: " + perfil.toUpperCase(), true);
+      add("⚙️ Fuente: " + fuente);
+      if (columnas.length) add("🧾 Columnas: " + columnas.filter(Boolean).slice(0,8).join(", "));
 
-      let modo = "";
-      if (modoConfig === "factura" || modoConfig === "inventario" || modoConfig === "generico") {
-        modo = modoConfig; add("⚙️ Fuente: rango PANEL_CONFIG", true);
-      } else if (nombreLibro.includes("factura") || nombresTablas.some(t => t.toLowerCase().includes("factura"))) {
-        modo = "factura"; add("⚙️ Fuente: nombre libro/tabla", true);
-      } else if (nombreLibro.includes("inventario") || nombreHoja.includes("inventario") || nombresTablas.some(t => t.toLowerCase().includes("stock"))) {
-        modo = "inventario"; add("⚙️ Fuente: nombre libro/hoja/tabla", true);
-      } else {
-        modo = "generico"; add("⚙️ Fuente: modo por defecto", true);
-      }
-      mostrarModo(modo);
+      renderBotones(perfil);
     });
-  } catch (error) {
-    console.error("Error en analizarLibro:", error);
-  }
+  } catch (e) { console.error(e); }
 }
 
-function mostrarModo(modo) {
-  document.getElementById("acciones-factura").style.display = "none";
-  document.getElementById("acciones-inventario").style.display = "none";
-  document.getElementById("acciones-genericas").style.display = "none";
-  if (modo === "factura") document.getElementById("acciones-factura").style.display = "block";
-  else if (modo === "inventario") document.getElementById("acciones-inventario").style.display = "block";
-  else document.getElementById("acciones-genericas").style.display = "block";
-}
-
-async function insertarFecha() { await ejecutar(async c => { const r = c.workbook.getSelectedRange(); r.values = [[new Date().toLocaleDateString()]]; r.format.font.bold = true; }, "Fecha insertada."); }
-async function formatoMoneda() { await ejecutar(async c => { const r = c.workbook.getSelectedRange(); r.numberFormat = [["$#,##0.00"]]; }, "Formato moneda aplicado."); }
-async function resaltarCelda() { await ejecutar(async c => { const r = c.workbook.getSelectedRange(); r.format.fill.color = "#FFF2CC"; }, "Celda resaltada."); }
-async function limpiarFormato() { await ejecutar(async c => { const r = c.workbook.getSelectedRange(); r.clear(Excel.ClearApplyTo.formats); }, "Formato limpiado."); }
-async function escribirHola() { await ejecutar(async c => { const r = c.workbook.getSelectedRange(); r.values = [["Hola desde el Panel"]]; }, "Texto insertado."); }
-async function mostrarHojas() {
-  await Excel.run(async c => {
-    const ws = c.workbook.worksheets; ws.load("items/name"); await c.sync();
-    document.getElementById("estado").innerText = "📑 Hojas: " + ws.items.map(h => h.name).join(", ");
+// ====== RENDER DINÁMICO DE BOTONES ======
+function renderBotones(perfil) {
+  const cont = document.getElementById("botones-dinamicos"); cont.innerHTML = "";
+  const vis = HERRAMIENTAS.filter(h => h.perfil.includes(perfil));
+  document.getElementById("titulo-seccion").innerText =
+    perfil === "factura" ? "Herramientas de Facturación" :
+    perfil === "inventario" ? "Herramientas de Inventario" : "Herramientas Generales";
+  vis.forEach(h => {
+    const btn = document.createElement("button");
+    btn.className = "btn-primary";
+    btn.innerText = h.label;
+    btn.onclick = () => h.handler();
+    cont.appendChild(btn);
   });
+  if (!vis.length) cont.innerHTML = "<p class='status-text'>Sin herramientas para este perfil.</p>";
 }
 
-async function ejecutar(accion, msg) {
-  try {
-    await Excel.run(async c => { accion(c); await c.sync(); });
-    const s = document.getElementById("estado"); s.innerText = "✅ " + msg; s.style.color = "#107c10";
-  } catch (error) {
-    const s = document.getElementById("estado"); s.innerText = "❌ " + error.message; s.style.color = "#a80000";
-  }
+// ====== ACCIONES ======
+async function insertarFecha(){ await ejecutar(async c=>{const r=c.workbook.getSelectedRange();r.values=[[new Date().toLocaleDateString()]];r.format.font.bold=true;},"Fecha insertada."); }
+async function formatoMoneda(){ await ejecutar(async c=>{const r=c.workbook.getSelectedRange();r.numberFormat=[["$#,##0.00"]];},"Formato moneda."); }
+async function resaltarCelda(){ await ejecutar(async c=>{const r=c.workbook.getSelectedRange();r.format.fill.color="#FFF2CC";},"Celda resaltada."); }
+async function limpiarFormato(){ await ejecutar(async c=>{const r=c.workbook.getSelectedRange();r.clear(Excel.ClearApplyTo.formats);},"Formato limpiado."); }
+async function escribirHola(){ await ejecutar(async c=>{const r=c.workbook.getSelectedRange();r.values=[["Hola desde el Panel"]];},"Texto insertado."); }
+async function anadirIVA(){
+  await ejecutar(async c=>{
+    const r=c.workbook.getSelectedRange(); const col=r.columnCount; const fila=r.rowIndex;
+    const destino=c.workbook.getSelectedRange().getOffsetRange(0,col);
+    destino.values=[["IVA"]]; destino.format.font.bold=true;
+  },"Columna IVA añadida.");
+}
+async function mostrarHojas(){
+  await Excel.run(async c=>{ const ws=c.workbook.worksheets; ws.load("items/name"); await c.sync();
+    document.getElementById("estado").innerText="📑 Hojas: "+ws.items.map(h=>h.name).join(", "); });
+}
+async function ejecutar(accion,msg){
+  try{ await Excel.run(async c=>{ accion(c); await c.sync(); });
+    const s=document.getElementById("estado"); s.innerText="✅ "+msg; s.style.color="#107c10";
+  }catch(e){ const s=document.getElementById("estado"); s.innerText="❌ "+e.message; s.style.color="#a80000"; }
 }
