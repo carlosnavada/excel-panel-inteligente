@@ -289,7 +289,6 @@ const acciones = {
             feedback("Error al crear columna: " + e.message + ". Recuerda: formato inglés (IFS, coma, punto decimal).", false);
         }
     },
-
     // 3. MOSTRAR SELECTOR DE DUPLICADOS
     mostrarSelectorDupes: () => {
         const select = document.getElementById("select-columna");
