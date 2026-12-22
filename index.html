@@ -28,10 +28,36 @@
                 <button class="btn-primary" onclick="acciones.anadirRegistro()">➕ Añadir registro</button>
             </div>
 
-            <!-- 3. HERRAMIENTAS -->
+            <!-- 3. AÑADIR COLUMNA PERSONALIZADA -->
+            <div class="card">
+                <p class="card-title">➕ Añadir columna personalizada</p>
+                <label for="col-nombre" style="font-size:12px;color:#323130;">Nombre de la columna:</label>
+                <input type="text" id="col-nombre" placeholder="Ej: IVA, Importe Total" style="width:100%;padding:6px;margin:4px 0 8px 0;border:1px solid #8a8886;border-radius:2px;font-size:13px;box-sizing:border-box;">
+                
+                <label for="col-formula" style="font-size:12px;color:#323130;">Fórmula (se insertará en fila 2):</label>
+                <input type="text" id="col-formula" placeholder="Ej: =[@Importe]*0.21 o =B2*C2" style="width:100%;padding:6px;margin:4px 0 8px 0;border:1px solid #8a8886;border-radius:2px;font-size:13px;box-sizing:border-box;">
+                
+                <label for="col-posicion" style="font-size:12px;color:#323130;">Posición:</label>
+                <select id="col-posicion" style="width:100%;padding:6px;margin:4px 0 8px 0;border:1px solid #8a8886;border-radius:2px;font-size:13px;box-sizing:border-box;">
+                    <option value="final">Al final</option>
+                </select>
+                
+                <button class="btn-primary" onclick="acciones.anadirColumna()">➕ Crear columna</button>
+                <p class="info-text">💡 En tablas la fórmula se copia automáticamente. En rangos, cópiala manualmente hacia abajo.</p>
+            </div>
+
+            <!-- 4. HERRAMIENTAS -->
             <div class="card">
                 <p class="card-title" id="titulo-herramientas">⚙️ Herramientas</p>
                 <div id="contenedor-botones"></div>
+            </div>
+
+            <!-- 5. SELECTOR DE DUPLICADOS -->
+            <div id="bloque-dupes" class="card" style="display:none;">
+                <p class="card-title">🔍 Validar duplicados</p>
+                <label for="select-columna" style="font-size:12px;color:#323130;">Selecciona la columna:</label>
+                <select id="select-columna" style="width:100%;padding:6px;margin:4px 0 8px 0;border:1px solid #8a8886;border-radius:2px;font-size:13px;box-sizing:border-box;"></select>
+                <button class="btn-secondary" onclick="acciones.ejecutarDuplicados()">🔎 Validar ahora</button>
             </div>
 
             <p id="estado" class="status-text"></p>
