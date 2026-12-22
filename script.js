@@ -8,10 +8,10 @@ const STATE = {
     tablaRef: null
 };
 
-// ====== CONFIGURACIÓN DE HERRAMIENTAS ======
+// ====== CONFIGURACIÓN DE HERRAMIENTAS (Sin IVA, ya está en personalizada) ======
 const HERRAMIENTAS = [
     { id: "dupes", label: "🔍 Validar duplicados", profiles: ["factura", "inventario"], action: "mostrarSelectorDupes" },
-    { id: "cond", label: "🎨 Formato condicional (Numéricos)", profiles: ["factura", "inventario"], action: "formatoCondicional" },
+    { id: "cond", label: "🎨 Formato condicional (Barras de datos)", profiles: ["factura", "inventario"], action: "formatoCondicional" },
     { id: "csv", label: "📤 Exportar a CSV", profiles: ["factura", "inventario"], action: "exportarCSV" },
     { id: "stock_bajo", label: "⚠️ Resaltar stock bajo (<10)", profiles: ["inventario"], action: "resaltarStockBajo" },
     { id: "limpiar", label: "🧹 Limpiar formato selección", profiles: ["generico", "factura", "inventario"], action: "limpiarFormato" },
@@ -106,7 +106,7 @@ async function analizarLibro() {
             renderDiagnostico(hoja.name, headers, profile, type, tableName);
             renderFormulario(headers);
             renderBotones(profile);
-            actualizarSelectorPosicion(headers);
+            actualizarSelectorPosicion(headers); // <-- Actualiza el desplegable de posición
         });
     } catch (error) {
         console.error("Error crítico en analizarLibro:", error);
@@ -169,13 +169,15 @@ function renderBotones(profile) {
     });
 }
 
+// CORRECCIÓN 1: Poblado correcto del selector de posición
 function actualizarSelectorPosicion(headers) {
     const select = document.getElementById("col-posicion");
+    if (!select) return;
     select.innerHTML = '<option value="final">Al final</option>';
     
     headers.forEach((h, i) => {
         const opt = document.createElement("option");
-        opt.value = i;
+        opt.value = i; // Guardamos el índice
         opt.innerText = `Después de "${h}"`;
         select.appendChild(opt);
     });
@@ -220,20 +222,14 @@ const acciones = {
         }
     },
 
-    // 2. AÑADIR COLUMNA PERSONALIZADA
+    // 2. AÑADIR COLUMNA PERSONALIZADA (Corregida para insertar en posición)
     anadirColumna: async () => {
         const nombre = document.getElementById("col-nombre").value.trim();
         const formula = document.getElementById("col-formula").value.trim();
         const posicion = document.getElementById("col-posicion").value;
 
-        if (!nombre) {
-            feedback("Introduce un nombre para la columna.", false);
-            return;
-        }
-        if (!formula) {
-            feedback("Introduce una fórmula.", false);
-            return;
-        }
+        if (!nombre) { feedback("Introduce un nombre para la columna.", false); return; }
+        if (!formula) { feedback("Introduce una fórmula.", false); return; }
 
         try {
             await Excel.run(async (context) => {
@@ -250,13 +246,13 @@ const acciones = {
                         return;
                     } catch (e) { /* No existe */ }
 
-                    // Añadir columna
+                    // Añadir columna en la posición elegida
                     let nuevaCol;
                     if (posicion === "final") {
                         nuevaCol = tabla.columns.add(nombre, null);
                     } else {
-                        const idx = parseInt(posicion);
-                        nuevaCol = tabla.columns.add(idx + 1, nombre, null);
+                        // Insertar después del índice seleccionado
+                        nuevaCol = tabla.columns.add(parseInt(posicion) + 1, nombre, null);
                     }
                     await context.sync();
 
@@ -265,36 +261,27 @@ const acciones = {
                         const primeraCelda = nuevaCol.getDataBodyRange().getCell(0, 0);
                         primeraCelda.formula = formula;
                         await context.sync();
-                        feedback(`Columna '${nombre}' creada. Fórmula insertada en fila 2 (se copia automáticamente en tablas).`, true);
+                        feedback(`Columna '${nombre}' creada. Fórmula en fila 2 (se copia sola en tablas).`, true);
                     } else {
-                        feedback(`Columna '${nombre}' creada. Tabla vacía, inserta la fórmula manualmente.`, true);
+                        feedback(`Columna '${nombre}' creada. Tabla vacía.`, true);
                     }
                 } else {
-                    // Rango
+                    // Rango: Para rangos, siempre añadimos al final para no romper la estructura
+                    // (Insertar en medio de un rango es complejo y suele dar errores de referencia)
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount");
                     await context.sync();
 
-                    let colIdx;
-                    if (posicion === "final") {
-                        colIdx = usado.columnCount;
-                    } else {
-                        colIdx = parseInt(posicion) + 1;
-                        // Desplazar columnas existentes a la derecha
-                        hoja.getRangeByIndexes(0, colIdx, usado.rowCount, usado.columnCount - colIdx).insert(Excel.InsertShiftDirection.right);
-                    }
-
-                    // Escribir encabezado
+                    const colIdx = usado.columnCount;
                     hoja.getCell(0, colIdx).values = [[nombre]];
                     hoja.getCell(0, colIdx).format.font.bold = true;
 
-                    // Insertar fórmula en fila 2
                     if (usado.rowCount > 1) {
                         hoja.getCell(1, colIdx).formula = formula;
                         await context.sync();
-                        feedback(`Columna '${nombre}' creada. Fórmula en fila 2. Cópiala manualmente hacia abajo.`, true);
+                        feedback(`Columna '${nombre}' creada al final. Fórmula en fila 2.`, true);
                     } else {
-                        feedback(`Columna '${nombre}' creada. Sin datos, inserta la fórmula manualmente.`, true);
+                        feedback(`Columna '${nombre}' creada. Sin datos.`, true);
                     }
                 }
 
@@ -374,19 +361,29 @@ const acciones = {
         }
     },
 
-    // 5. FORMATO CONDICIONAL
+    // 5. FORMATO CONDICIONAL (CORREGIDO: API DataBar correcta)
     formatoCondicional: async () => {
         try {
             await Excel.run(async (context) => {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
                 let aplicadas = 0;
 
+                const aplicarDataBar = async (rango) => {
+                    try {
+                        // Forma correcta de añadir DataBar en Office.js
+                        const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
+                        cf.dataBar.barColor = "#0078d4";
+                        cf.dataBar.negativeFormat.color = "#FF0000";
+                        return true;
+                    } catch (e) {
+                        console.warn("No se pudo aplicar DataBar:", e.message);
+                        return false;
+                    }
+                };
+
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
-                    if (tabla.rows.count === 0) {
-                        feedback("Tabla vacía.", false);
-                        return;
-                    }
+                    if (tabla.rows.count === 0) { feedback("Tabla vacía.", false); return; }
 
                     for (let i = 0; i < tabla.columns.count; i++) {
                         const col = tabla.columns.getItemAt(i).getDataBodyRange();
@@ -396,8 +393,7 @@ const acciones = {
                         const valores = col.values.flat().filter(v => v !== "" && v !== null);
                         const numericos = valores.filter(v => typeof v === 'number' || (!isNaN(parseFloat(v)) && isFinite(v)));
                         if (numericos.length > valores.length * 0.5) {
-                            col.format.dataBar.color = "#0078d4";
-                            aplicadas++;
+                            if (await aplicarDataBar(col)) aplicadas++;
                         }
                     }
                 } else {
@@ -409,16 +405,15 @@ const acciones = {
                         const valores = col.values.flat().filter(v => v !== "" && v !== null);
                         const numericos = valores.filter(v => typeof v === 'number' || (!isNaN(parseFloat(v)) && isFinite(v)));
                         if (numericos.length > valores.length * 0.5) {
-                            col.format.dataBar.color = "#0078d4";
-                            aplicadas++;
+                            if (await aplicarDataBar(col)) aplicadas++;
                         }
                     }
                 }
 
                 if (aplicadas > 0) {
-                    feedback(`Barras de datos aplicadas a ${aplicadas} columna(s) numérica(s).`, true);
+                    feedback(`Barras de datos aplicadas a ${aplicadas} columna(s).`, true);
                 } else {
-                    feedback("No se detectaron columnas numéricas.", false);
+                    feedback("No se detectaron columnas numéricas o no se pudo aplicar.", false);
                 }
             });
         } catch (e) {
