@@ -5,10 +5,11 @@ const STATE = {
     tableName: null,
     headers: [],
     nextRow: 0,
+    startCol: 0, // Índice de la columna donde empiezan los datos (para rangos no alineados en A)
     tablaRef: null
 };
 
-// ====== CONFIGURACIÓN DE HERRAMIENTAS (Sin IVA, ya está en personalizada) ======
+// ====== CONFIGURACIÓN DE HERRAMIENTAS ======
 const HERRAMIENTAS = [
     { id: "dupes", label: "🔍 Validar duplicados", profiles: ["factura", "inventario"], action: "mostrarSelectorDupes" },
     { id: "cond", label: "🎨 Formato condicional (Barras de datos)", profiles: ["factura", "inventario"], action: "formatoCondicional" },
@@ -62,11 +63,13 @@ async function analizarLibro() {
             if (type === "rango") {
                 try {
                     const usado = hoja.getUsedRange();
-                    usado.load("rowCount, columnCount, values");
+                    // Cargamos columnIndex para saber si empieza en A, B, C...
+                    usado.load("rowCount, columnCount, columnIndex, values");
                     await context.sync();
 
                     if (usado.rowCount >= 1 && usado.columnCount >= 2) {
                         headers = usado.values[0].map(h => String(h).trim()).filter(h => h !== "");
+                        STATE.startCol = usado.columnIndex; // Guardamos dónde empieza
                     }
                 } catch (e) {
                     console.warn("Error al cargar rango:", e.message);
@@ -106,7 +109,7 @@ async function analizarLibro() {
             renderDiagnostico(hoja.name, headers, profile, type, tableName);
             renderFormulario(headers);
             renderBotones(profile);
-            actualizarSelectorPosicion(headers); // <-- Actualiza el desplegable de posición
+            actualizarSelectorPosicion(headers);
         });
     } catch (error) {
         console.error("Error crítico en analizarLibro:", error);
@@ -169,7 +172,6 @@ function renderBotones(profile) {
     });
 }
 
-// CORRECCIÓN 1: Poblado correcto del selector de posición
 function actualizarSelectorPosicion(headers) {
     const select = document.getElementById("col-posicion");
     if (!select) return;
@@ -177,7 +179,7 @@ function actualizarSelectorPosicion(headers) {
     
     headers.forEach((h, i) => {
         const opt = document.createElement("option");
-        opt.value = i; // Guardamos el índice
+        opt.value = i;
         opt.innerText = `Después de "${h}"`;
         select.appendChild(opt);
     });
@@ -206,7 +208,7 @@ const acciones = {
                     tabla.addRow(null, [valores]);
                     feedback(`Registro añadido a tabla '${STATE.tableName}'.`, true);
                 } else {
-                    const rango = hoja.getRangeByIndexes(STATE.nextRow, 0, 1, valores.length);
+                    const rango = hoja.getRangeByIndexes(STATE.nextRow, STATE.startCol, 1, valores.length);
                     rango.values = [valores];
                     STATE.nextRow++;
                     feedback("Registro añadido al rango.", true);
@@ -222,7 +224,7 @@ const acciones = {
         }
     },
 
-    // 2. AÑADIR COLUMNA PERSONALIZADA (Corregida para insertar en posición)
+    // 2. AÑADIR COLUMNA PERSONALIZADA
     anadirColumna: async () => {
         const nombre = document.getElementById("col-nombre").value.trim();
         const formula = document.getElementById("col-formula").value.trim();
@@ -236,56 +238,53 @@ const acciones = {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
 
                 if (STATE.type === "tabla") {
+                    // LIMITACIÓN API: En tablas solo se puede añadir al final.
                     const tabla = hoja.tables.getItem(STATE.tableName);
-
-                    // Verificar si ya existe
                     try {
-                        const colExistente = tabla.columns.getItem(nombre);
+                        tabla.columns.getItem(nombre);
                         await context.sync();
                         feedback(`La columna '${nombre}' ya existe.`, false);
                         return;
                     } catch (e) { /* No existe */ }
 
-                    // Añadir columna en la posición elegida
-                    let nuevaCol;
-                    if (posicion === "final") {
-                        nuevaCol = tabla.columns.add(nombre, null);
-                    } else {
-                        // Insertar después del índice seleccionado
-                        nuevaCol = tabla.columns.add(parseInt(posicion) + 1, nombre, null);
-                    }
+                    const nuevaCol = tabla.columns.add(nombre, null);
                     await context.sync();
 
-                    // Insertar fórmula en primera fila de datos
                     if (tabla.rows.count > 0) {
-                        const primeraCelda = nuevaCol.getDataBodyRange().getCell(0, 0);
-                        primeraCelda.formula = formula;
+                        nuevaCol.getDataBodyRange().getCell(0, 0).formula = formula;
                         await context.sync();
-                        feedback(`Columna '${nombre}' creada. Fórmula en fila 2 (se copia sola en tablas).`, true);
+                        feedback(`Columna '${nombre}' añadida al final de la tabla. Fórmula copiada automáticamente.`, true);
                     } else {
                         feedback(`Columna '${nombre}' creada. Tabla vacía.`, true);
                     }
                 } else {
-                    // Rango: Para rangos, siempre añadimos al final para no romper la estructura
-                    // (Insertar en medio de un rango es complejo y suele dar errores de referencia)
+                    // RANGOS: Aquí sí podemos insertar en posición específica
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount");
                     await context.sync();
 
-                    const colIdx = usado.columnCount;
+                    let colIdx;
+                    if (posicion === "final") {
+                        colIdx = STATE.startCol + usado.columnCount;
+                    } else {
+                        colIdx = STATE.startCol + parseInt(posicion) + 1;
+                        // Insertar columna entera para desplazar las existentes
+                        const colARellenar = hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn();
+                        colARellenar.insert(Excel.InsertShiftDirection.right);
+                    }
+
                     hoja.getCell(0, colIdx).values = [[nombre]];
                     hoja.getCell(0, colIdx).format.font.bold = true;
 
                     if (usado.rowCount > 1) {
                         hoja.getCell(1, colIdx).formula = formula;
                         await context.sync();
-                        feedback(`Columna '${nombre}' creada al final. Fórmula en fila 2.`, true);
+                        feedback(`Columna '${nombre}' insertada. Fórmula en fila 2.`, true);
                     } else {
                         feedback(`Columna '${nombre}' creada. Sin datos.`, true);
                     }
                 }
 
-                // Limpiar campos
                 document.getElementById("col-nombre").value = "";
                 document.getElementById("col-formula").value = "";
             });
@@ -310,7 +309,7 @@ const acciones = {
         feedback("Selecciona la columna y pulsa 'Validar ahora'.", true);
     },
 
-    // 4. EJECUTAR VALIDACIÓN DE DUPLICADOS
+    // 4. EJECUTAR VALIDACIÓN DE DUPLICADOS (CORREGIDO)
     ejecutarDuplicados: async () => {
         const select = document.getElementById("select-columna");
         const colIdx = parseInt(select.value);
@@ -325,7 +324,9 @@ const acciones = {
                     const tabla = hoja.tables.getItem(STATE.tableName);
                     rangoCol = tabla.columns.getItemAt(colIdx).getDataBodyRange();
                 } else {
-                    rangoCol = hoja.getRangeByIndexes(1, colIdx, STATE.nextRow - 1, 1);
+                    // CORRECCIÓN: Usar startCol para calcular la columna absoluta
+                    const absoluteColIdx = STATE.startCol + colIdx;
+                    rangoCol = hoja.getRangeByIndexes(1, absoluteColIdx, STATE.nextRow - 1, 1);
                 }
 
                 rangoCol.load("values");
@@ -336,9 +337,11 @@ const acciones = {
                 const duplicados = new Set();
 
                 valores.forEach(v => {
-                    if (v !== "" && v !== null) {
-                        if (vistos.has(v)) duplicados.add(v);
-                        else vistos.add(v);
+                    // CORRECCIÓN: Trim y conversión a string para comparar correctamente
+                    const valStr = String(v).trim();
+                    if (valStr !== "" && valStr !== "null" && valStr !== "undefined") {
+                        if (vistos.has(valStr)) duplicados.add(valStr);
+                        else vistos.add(valStr);
                     }
                 });
 
@@ -347,8 +350,10 @@ const acciones = {
                     return;
                 }
 
+                // Resaltar duplicados
                 for (let i = 0; i < valores.length; i++) {
-                    if (duplicados.has(valores[i])) {
+                    const valStr = String(valores[i]).trim();
+                    if (duplicados.has(valStr)) {
                         rangoCol.getCell(i, 0).format.fill.color = "#FFC7CE";
                         rangoCol.getCell(i, 0).format.font.color = "#9C0006";
                     }
@@ -361,7 +366,7 @@ const acciones = {
         }
     },
 
-    // 5. FORMATO CONDICIONAL (CORREGIDO: API DataBar correcta)
+    // 5. FORMATO CONDICIONAL
     formatoCondicional: async () => {
         try {
             await Excel.run(async (context) => {
@@ -370,15 +375,10 @@ const acciones = {
 
                 const aplicarDataBar = async (rango) => {
                     try {
-                        // Forma correcta de añadir DataBar en Office.js
                         const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
                         cf.dataBar.barColor = "#0078d4";
-                        cf.dataBar.negativeFormat.color = "#FF0000";
                         return true;
-                    } catch (e) {
-                        console.warn("No se pudo aplicar DataBar:", e.message);
-                        return false;
-                    }
+                    } catch (e) { return false; }
                 };
 
                 if (STATE.type === "tabla") {
@@ -398,7 +398,8 @@ const acciones = {
                     }
                 } else {
                     for (let i = 0; i < STATE.headers.length; i++) {
-                        const col = hoja.getRangeByIndexes(1, i, STATE.nextRow - 1, 1);
+                        const absoluteColIdx = STATE.startCol + i;
+                        const col = hoja.getRangeByIndexes(1, absoluteColIdx, STATE.nextRow - 1, 1);
                         col.load("values");
                         await context.sync();
 
@@ -413,7 +414,7 @@ const acciones = {
                 if (aplicadas > 0) {
                     feedback(`Barras de datos aplicadas a ${aplicadas} columna(s).`, true);
                 } else {
-                    feedback("No se detectaron columnas numéricas o no se pudo aplicar.", false);
+                    feedback("No se detectaron columnas numéricas.", false);
                 }
             });
         } catch (e) {
@@ -471,7 +472,8 @@ const acciones = {
                     const tabla = hoja.tables.getItem(STATE.tableName);
                     rangoCol = tabla.columns.getItemAt(idxStock).getDataBodyRange();
                 } else {
-                    rangoCol = hoja.getRangeByIndexes(1, idxStock, STATE.nextRow - 1, 1);
+                    const absoluteColIdx = STATE.startCol + idxStock;
+                    rangoCol = hoja.getRangeByIndexes(1, absoluteColIdx, STATE.nextRow - 1, 1);
                 }
 
                 const regla = rangoCol.format.conditionalFormats.addExcelCellIsRule(
