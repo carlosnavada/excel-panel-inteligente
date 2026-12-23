@@ -230,27 +230,25 @@ const acciones = {
         }
     },
 
-    // 2. AÑADIR COLUMNA PERSONALIZADA (CORREGIDO)
+    // 2. AÑADIR COLUMNA PERSONALIZADA (VERSIÓN FINAL)
     anadirColumna: async () => {
         const nombre = document.getElementById("col-nombre").value.trim();
         const formula = document.getElementById("col-formula").value.trim();
         const posicion = document.getElementById("col-posicion").value;
-
+    
         if (!nombre) { feedback("Introduce un nombre para la columna.", false); return; }
         if (!formula) { feedback("Introduce una fórmula.", false); return; }
-
-        // Validar que empieza con =
         if (!formula.startsWith("=")) {
             feedback("La fórmula debe comenzar con '='", false);
             return;
         }
-
+    
         try {
             await Excel.run(async (context) => {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
-
+    
                 if (STATE.type === "tabla") {
-                    // TABLAS: usar referencias estructuradas
+                    // TABLAS
                     const tabla = hoja.tables.getItem(STATE.tableName);
                     
                     try {
@@ -259,29 +257,31 @@ const acciones = {
                         feedback(`La columna '${nombre}' ya existe.`, false);
                         return;
                     } catch (e) { /* No existe */ }
-
-                    // Añadir columna al final (las tablas solo permiten añadir al final)
+    
+                    // Añadir columna
                     const nuevaCol = tabla.columns.add(nombre, null);
                     await context.sync();
-
-                    // Insertar fórmula en primera fila de datos
+    
+                    // Intentar insertar fórmula
                     if (tabla.rows.count > 0) {
                         try {
-                            nuevaCol.getDataBodyRange().getCell(0, 0).formula = formula;
+                            // Para tablas, insertar en la primera celda del cuerpo
+                            const primeraCelda = nuevaCol.getDataBodyRange().getCell(0, 0);
+                            primeraCelda.formula = formula;
                             await context.sync();
-                            feedback(`Columna '${nombre}' añadida. Fórmula insertada.`, true);
+                            feedback(`✅ Columna '${nombre}' creada. Fórmula insertada y copiada automáticamente a toda la columna.`, true);
                         } catch (e) {
-                            feedback(`Columna creada, pero la fórmula falló: ${e.message}. En tablas usa referencias como [@Importe] en lugar de C2.`, false);
+                            feedback(`⚠️ Columna creada, pero la fórmula falló: ${e.message}. Verifica que uses referencias estructuradas como [@Importe] en lugar de C2.`, false);
                         }
                     } else {
-                        feedback(`Columna '${nombre}' creada. Tabla vacía, inserta la fórmula manualmente.`, true);
+                        feedback(`⚠️ Columna '${nombre}' creada. La tabla está vacía, inserta la fórmula manualmente en la primera fila de datos.`, true);
                     }
                 } else {
-                    // RANGOS: insertar en posición
+                    // RANGOS
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount");
                     await context.sync();
-
+    
                     let colIdx;
                     if (posicion === "final") {
                         colIdx = STATE.startCol + usado.columnCount;
@@ -291,28 +291,31 @@ const acciones = {
                         colARellenar.insert(Excel.InsertShiftDirection.right);
                         await context.sync();
                     }
-
+    
                     // Escribir encabezado
                     hoja.getCell(0, colIdx).values = [[nombre]];
                     hoja.getCell(0, colIdx).format.font.bold = true;
                     await context.sync();
-
+    
                     // Insertar fórmula en fila 2
                     try {
                         hoja.getCell(1, colIdx).formula = formula;
                         await context.sync();
-                        feedback(`Columna '${nombre}' insertada. Fórmula en fila 2.`, true);
+                        feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila 2. Cópiala manualmente hacia abajo si es necesario.`, true);
                     } catch (e) {
-                        feedback(`Columna creada, pero la fórmula falló: ${e.message}`, false);
+                        feedback(`⚠️ Columna creada, pero la fórmula falló: ${e.message}`, false);
                     }
                 }
-
+    
+                // Limpiar campos
                 document.getElementById("col-nombre").value = "";
                 document.getElementById("col-formula").value = "";
+                
+                // Recargar análisis
                 await analizarLibro();
             });
         } catch (e) {
-            feedback("Error al crear columna: " + e.message, false);
+            feedback("❌ Error al crear columna: " + e.message, false);
         }
     },
 
