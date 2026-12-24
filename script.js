@@ -312,7 +312,7 @@ const acciones = {
                 hoja.getCell(usado.rowIndex, colIdx).format.font.bold = true;
                 await context.sync();
 
-                hoja.getCell(filaDatos, colIdx).formula = formula;
+                hoja.getCell(filaDatos, colIdx).formulas = formula;
                 await context.sync();
 
                 // VERIFICACIÓN: releer la celda
