@@ -230,7 +230,7 @@ const acciones = {
         }
     },
 
-    // 2. AÑADIR COLUMNA PERSONALIZADA (VERSIÓN FINAL)
+    // 2. AÑADIR COLUMNA PERSONALIZADA (VERSIÓN FINAL CON CÓDIGO OPTIMIZADO)
     anadirColumna: async () => {
         const nombre = document.getElementById("col-nombre").value.trim();
         const formula = document.getElementById("col-formula").value.trim();
@@ -248,9 +248,10 @@ const acciones = {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
     
                 if (STATE.type === "tabla") {
-                    // TABLAS
+                    // TABLAS - Usando el enfoque optimizado
                     const tabla = hoja.tables.getItem(STATE.tableName);
                     
+                    // Verificar si ya existe
                     try {
                         tabla.columns.getItem(nombre);
                         await context.sync();
@@ -258,26 +259,24 @@ const acciones = {
                         return;
                     } catch (e) { /* No existe */ }
     
-                    // Añadir columna
-                    const nuevaCol = tabla.columns.add(nombre, null);
+                    // Añadir columna al final
+                    const nuevaCol = tabla.columns.add(undefined, undefined, nombre);
                     await context.sync();
     
-                    // Intentar insertar fórmula
-                    if (tabla.rows.count > 0) {
-                        try {
-                            // Para tablas, insertar en la primera celda del cuerpo
-                            const primeraCelda = nuevaCol.getDataBodyRange().getCell(0, 0);
-                            primeraCelda.formula = formula;
-                            await context.sync();
-                            feedback(`✅ Columna '${nombre}' creada. Fórmula insertada y copiada automáticamente a toda la columna.`, true);
-                        } catch (e) {
-                            feedback(`⚠️ Columna creada, pero la fórmula falló: ${e.message}. Verifica que uses referencias estructuradas como [@Importe] en lugar de C2.`, false);
-                        }
+                    // Obtener el rango del cuerpo (entre encabezado y totales)
+                    const bodyRange = nuevaCol.getRangeBetweenHeaderAndTotal();
+                    const rowCount = bodyRange.rowCount;
+    
+                    if (rowCount > 0) {
+                        // Asignar fórmula a todas las filas de una vez
+                        bodyRange.formulas = Array.from({ length: rowCount }, () => [formula]);
+                        await context.sync();
+                        feedback(`✅ Columna '${nombre}' creada. Fórmula insertada en ${rowCount} fila(s).`, true);
                     } else {
                         feedback(`⚠️ Columna '${nombre}' creada. La tabla está vacía, inserta la fórmula manualmente en la primera fila de datos.`, true);
                     }
                 } else {
-                    // RANGOS
+                    // RANGOS - Mantener enfoque actual
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount");
                     await context.sync();
