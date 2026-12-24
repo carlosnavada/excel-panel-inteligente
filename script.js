@@ -317,7 +317,7 @@ const acciones = {
 
                 // VERIFICACIÓN: releer la celda
                 const celda = hoja.getCell(filaDatos, colIdx);
-                celda.load("formula, value");
+                celda.load("formulas, values");
                 await context.sync();
                 console.log("🔎 Celda", filaDatos + 1, "→ formula:", celda.formula, "| value:", celda.value);
 
