@@ -229,147 +229,96 @@ const acciones = {
             feedback("Error: " + e.message, false);
         }
     },
-
-    // 2. AÑADIR COLUMNA PERSONALIZADA (CON DEBUG Y MÚLTIPLES ENFOQUES)
+    
+    // 2. AÑADIR COLUMNA PERSONALIZADA
     anadirColumna: async () => {
-        const nombre = document.getElementById("col-nombre").value.trim();
-        const formula = document.getElementById("col-formula").value.trim();
-        const posicion = document.getElementById("col-posicion").value;
-    
-        if (!nombre) { feedback("Introduce un nombre para la columna.", false); return; }
-        if (!formula) { feedback("Introduce una fórmula.", false); return; }
-        if (!formula.startsWith("=")) {
-            feedback("La fórmula debe comenzar con '='", false);
-            return;
-        }
-    
-        try {
-            await Excel.run(async (context) => {
-                const hoja = context.workbook.worksheets.getActiveWorksheet();
-                console.log("Tipo detectado:", STATE.type);
-                console.log("Nombre columna:", nombre);
-                console.log("Fórmula:", formula);
-    
-                if (STATE.type === "tabla") {
-                    // TABLAS
-                    const tabla = hoja.tables.getItem(STATE.tableName);
-                    console.log("Tabla encontrada:", STATE.tableName);
-                    
-                    // Verificar si ya existe
-                    try {
-                        tabla.columns.getItem(nombre);
-                        await context.sync();
-                        feedback(`La columna '${nombre}' ya existe.`, false);
-                        return;
-                    } catch (e) { /* No existe */ }
-    
-                    // Añadir columna
-                    const nuevaCol = tabla.columns.add(undefined, undefined, nombre);
-                    await context.sync();
-                    console.log("Columna añadida");
-    
-                    // ENFOQUE 1: getRangeBetweenHeaderAndTotal
-                    try {
-                        const bodyRange = nuevaCol.getRangeBetweenHeaderAndTotal();
-                        bodyRange.load("rowCount");
-                        await context.sync();
-                        console.log("BodyRange rowCount:", bodyRange.rowCount);
-    
-                        if (bodyRange.rowCount > 0) {
-                            // Asignar fórmula a todas las filas
-                            const formulas = Array.from({ length: bodyRange.rowCount }, () => [formula]);
-                            bodyRange.formulas = formulas;
-                            await context.sync();
-                            console.log("Fórmula asignada (enfoque 1)");
-                            feedback(`✅ Columna '${nombre}' creada. Fórmula insertada en ${bodyRange.rowCount} fila(s).`, true);
-                            document.getElementById("col-nombre").value = "";
-                            document.getElementById("col-formula").value = "";
-                            await analizarLibro();
-                            return;
-                        }
-                    } catch (e1) {
-                        console.warn("Enfoque 1 falló:", e1.message);
-                    }
-    
-                    // ENFOQUE 2: getDataBodyRange
-                    try {
-                        const dataBody = nuevaCol.getDataBodyRange();
-                        dataBody.load("rowCount");
-                        await context.sync();
-                        console.log("DataBody rowCount:", dataBody.rowCount);
-    
-                        if (dataBody.rowCount > 0) {
-                            dataBody.getCell(0, 0).formula = formula;
-                            await context.sync();
-                            console.log("Fórmula asignada (enfoque 2)");
-                            feedback(`✅ Columna '${nombre}' creada. Fórmula en primera fila (cópiala hacia abajo).`, true);
-                            document.getElementById("col-nombre").value = "";
-                            document.getElementById("col-formula").value = "";
-                            await analizarLibro();
-                            return;
-                        }
-                    } catch (e2) {
-                        console.warn("Enfoque 2 falló:", e2.message);
-                    }
+    const nombre = document.getElementById("col-nombre").value.trim();
+    const formula = document.getElementById("col-formula").value.trim();
+    const posicion = document.getElementById("col-posicion").value;
 
-                // Si llegamos aquí, la tabla está vacía
-                feedback(`⚠️ Columna '${nombre}' creada. La tabla está vacía, inserta la fórmula manualmente.`, true);
-                
+    if (!nombre) { feedback("Introduce un nombre para la columna.", false); return; }
+    if (!formula) { feedback("Introduce una fórmula.", false); return; }
+    if (!formula.startsWith("=")) { feedback("La fórmula debe comenzar con '='", false); return; }
+
+    try {
+        await Excel.run(async (context) => {
+            const hoja = context.workbook.worksheets.getActiveWorksheet();
+
+            if (STATE.type === "tabla") {
+                const tabla = hoja.tables.getItem(STATE.tableName);
+
+                // ¿Ya existe?
+                const existente = tabla.columns.getItemOrNullObject(nombre);
+                existente.load("isNullObject");
+                await context.sync();
+                if (!existente.isNullObject) { feedback(`La columna '${nombre}' ya existe.`, false); return; }
+
+                // CORRECCIÓN: name en el 2º parámetro (no en index)
+                tabla.columns.add(undefined, nombre);
+                await context.sync();
+
+                // Recargar la columna por nombre para tener una referencia fiable
+                const col = tabla.columns.getItem(nombre);
+                const body = col.getRangeBetweenHeaderAndTotal();
+                body.load("rowCount");
+                await context.sync();
+
+                if (body.rowCount > 0) {
+                    body.formulas = Array.from({ length: body.rowCount }, () => [formula]);
+                    await context.sync();
+
+                    // VERIFICACIÓN: releer qué guardó Excel realmente
+                    body.load("formulas, values");
+                    await context.sync();
+                    console.log("🔎 FORMULAS leídas:", JSON.stringify(body.formulas));
+                    console.log("🔎 VALUES leídos:", JSON.stringify(body.values));
+
+                    const primera = String(body.formulas[0][0]);
+                    if (primera.includes("#NAME") || primera.includes("#¡NOMBRE") || primera === "" || primera === formula) {
+                        feedback(`Columna '${nombre}' creada. Fórmula en ${body.rowCount} fila(s). (Revisa consola: ${primera})`, true);
+                    } else {
+                        feedback(`Columna creada, pero Excel devolvió: ${primera}. Revisa sintaxis/idioma en consola.`, false);
+                    }
+                } else {
+                    feedback(`Columna '${nombre}' creada. Tabla sin filas de datos: escribe la fórmula a mano.`, true);
+                }
+
             } else {
                 // RANGOS
                 const usado = hoja.getUsedRange();
-                usado.load("columnCount, rowCount");
+                usado.load("columnCount, rowCount, rowIndex, columnIndex");
                 await context.sync();
-                console.log("Rango usado - columnCount:", usado.columnCount, "rowCount:", usado.rowCount);
+
+                // CORRECCIÓN: primera fila de datos = rowIndex del rango + 1 (encabezado)
+                const filaDatos = usado.rowIndex + 1;   // NO asumir fila 2 de la hoja
 
                 let colIdx;
                 if (posicion === "final") {
-                    colIdx = STATE.startCol + usado.columnCount;
+                    colIdx = usado.columnIndex + usado.columnCount;
                 } else {
-                    colIdx = STATE.startCol + parseInt(posicion) + 1;
-                    const colARellenar = hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn();
-                    colARellenar.insert(Excel.InsertShiftDirection.right);
+                    colIdx = usado.columnIndex + parseInt(posicion) + 1;
+                    hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn().insert(Excel.InsertShiftDirection.right);
                     await context.sync();
                 }
-                console.log("colIdx calculado:", colIdx);
 
-                // Escribir encabezado
-                hoja.getCell(0, colIdx).values = [[nombre]];
-                hoja.getCell(0, colIdx).format.font.bold = true;
+                hoja.getCell(usado.rowIndex, colIdx).values = [[nombre]];
+                hoja.getCell(usado.rowIndex, colIdx).format.font.bold = true;
                 await context.sync();
-                console.log("Encabezado escrito");
 
-                // ENFOQUE 1: getCell directo
-                try {
-                    const celdaFormula = hoja.getCell(1, colIdx);
-                    celdaFormula.formula = formula;
-                    await context.sync();
-                    console.log("Fórmula asignada (enfoque 1 - getCell)");
-                    feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila 2.`, true);
-                    document.getElementById("col-nombre").value = "";
-                    document.getElementById("col-formula").value = "";
-                    await analizarLibro();
-                    return;
-                } catch (e1) {
-                    console.warn("Enfoque 1 falló:", e1.message);
+                hoja.getCell(filaDatos, colIdx).formula = formula;
+                await context.sync();
+
+                // VERIFICACIÓN: releer la celda
+                const celda = hoja.getCell(filaDatos, colIdx);
+                celda.load("formula, value");
+                await context.sync();
+                console.log("🔎 Celda", filaDatos + 1, "→ formula:", celda.formula, "| value:", celda.value);
+
+                if (String(celda.formula).includes("#NAME") || String(celda.formula).includes("#¡NOMBRE")) {
+                    feedback(`Columna creada, pero Excel rechazó la función: ${celda.formula}. Prueba con sintaxis española (SI.CONJUNTO con ;).`, false);
+                } else {
+                    feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila ${filaDatos + 1}. Cópiala hacia abajo.`, true);
                 }
-
-                // ENFOQUE 2: getRangeByIndexes
-                try {
-                    const rangoFormula = hoja.getRangeByIndexes(1, colIdx, 1, 1);
-                    rangoFormula.formulas = [[formula]];
-                    await context.sync();
-                    console.log("Fórmula asignada (enfoque 2 - getRangeByIndexes)");
-                    feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila 2.`, true);
-                    document.getElementById("col-nombre").value = "";
-                    document.getElementById("col-formula").value = "";
-                    await analizarLibro();
-                    return;
-                } catch (e2) {
-                    console.warn("Enfoque 2 falló:", e2.message);
-                }
-
-                feedback(`⚠️ Columna '${nombre}' creada, pero no se pudo insertar la fórmula.`, false);
             }
 
             document.getElementById("col-nombre").value = "";
@@ -377,8 +326,8 @@ const acciones = {
             await analizarLibro();
         });
     } catch (e) {
-        console.error("Error general:", e);
-        feedback("❌ Error al crear columna: " + e.message, false);
+        feedback("❌ Excel rechazó la operación: " + (e.message || JSON.stringify(e)), false);
+        console.error("ERROR COMPLETO:", e);
     }
 },
 
