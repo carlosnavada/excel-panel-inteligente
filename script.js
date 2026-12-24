@@ -33,50 +33,58 @@ async function analizarLibro() {
             const hoja = context.workbook.worksheets.getActiveWorksheet();
             hoja.load("name");
             await context.sync();
+            
+            console.log("🔍 Hoja activa:", hoja.name);
 
             let headers = [];
             let type = "rango";
             let tableName = null;
             let tablaRef = null;
 
-            // 1. Intentar detectar tabla PRIMERO
+            // 1. Detectar tabla
             try {
                 const tablas = hoja.tables;
-                tablas.load("items");
+                tablas.load("items/name, items/id");
                 await context.sync();
+                
+                console.log("📊 Tablas encontradas:", tablas.items.length);
+                console.log("📊 Nombres:", tablas.items.map(t => t.name));
 
                 if (tablas.items.length > 0) {
                     type = "tabla";
                     tablaRef = tablas.items[0];
                     tableName = tablaRef.name;
+                    console.log("✅ Tipo asignado: TABLA -", tableName);
 
+                    // Cargar columnas
                     try {
                         const cols = tablaRef.getColumns();
                         cols.load("items/name");
                         await context.sync();
                         headers = cols.items.map(c => c.name);
+                        console.log("📋 Columnas de tabla:", headers);
                         
-                        // Si la tabla tiene columnas, usar tabla
-                        if (headers.length > 0) {
-                            // Calcular siguiente fila para tabla
-                            const bodyRange = tablaRef.getRangeBetweenHeaderAndTotal();
-                            bodyRange.load("rowCount");
-                            await context.sync();
-                            STATE.nextRow = bodyRange.rowCount + 1;
-                        }
+                        // Calcular nextRow
+                        const bodyRange = tablaRef.getRangeBetweenHeaderAndTotal();
+                        bodyRange.load("rowCount");
+                        await context.sync();
+                        STATE.nextRow = bodyRange.rowCount + 1;
+                        console.log("📏 Filas de datos:", bodyRange.rowCount, "→ nextRow:", STATE.nextRow);
                     } catch (e) {
-                        console.warn("No se pudieron cargar columnas de tabla:", e.message);
-                        // Si falla, intentar como rango
+                        console.warn("⚠️ No se pudieron cargar columnas de tabla:", e.message);
                         type = "rango";
                         headers = [];
                     }
+                } else {
+                    console.log("ℹ️ No hay tablas en la hoja");
                 }
             } catch (e) {
-                console.warn("Error al cargar tabla:", e.message);
+                console.error("❌ Error al cargar tablas:", e.message);
             }
 
             // 2. Si no hay tabla o falló, detectar rango
             if (type === "rango") {
+                console.log("🔄 Intentando detectar como rango...");
                 try {
                     const usado = hoja.getUsedRange();
                     usado.load("rowCount, columnCount, columnIndex, values");
@@ -86,9 +94,11 @@ async function analizarLibro() {
                         headers = usado.values[0].map(h => String(h).trim()).filter(h => h !== "");
                         STATE.startCol = usado.columnIndex;
                         STATE.nextRow = usado.rowCount;
+                        console.log("📋 Encabezados de rango:", headers);
+                        console.log("📏 Columna inicio:", STATE.startCol, "→ nextRow:", STATE.nextRow);
                     }
                 } catch (e) {
-                    console.warn("Error al cargar rango:", e.message);
+                    console.warn("⚠️ Error al cargar rango:", e.message);
                 }
             }
 
@@ -107,6 +117,8 @@ async function analizarLibro() {
             STATE.headers = headers;
             STATE.tablaRef = tablaRef;
 
+            console.log("🎯 Estado final:", { type, tableName, profile, headers: headers.length });
+
             // 5. Renderizar UI
             renderDiagnostico(hoja.name, headers, profile, type, tableName);
             renderFormulario(headers);
@@ -114,7 +126,7 @@ async function analizarLibro() {
             actualizarSelectorPosicion(headers);
         });
     } catch (error) {
-        console.error("Error crítico en analizarLibro:", error);
+        console.error("💥 Error crítico en analizarLibro:", error);
         feedback("Error al analizar el libro: " + error.message, false);
     }
 }
