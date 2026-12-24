@@ -319,7 +319,7 @@ const acciones = {
                 const celda = hoja.getCell(filaDatos, colIdx);
                 celda.load("formulas, values");
                 await context.sync();
-                console.log("🔎 Celda", filaDatos + 1, "→ formula:", celda.formula, "| value:", celda.value);
+                console.log("🔎 Celda", filaDatos + 1, "→ formulas:", celda.formulas, "| values:", celda.values);
 
                 if (String(celda.formula).includes("#NAME") || String(celda.formula).includes("#¡NOMBRE")) {
                     feedback(`Columna creada, pero Excel rechazó la función: ${celda.formula}. Prueba con sintaxis española (SI.CONJUNTO con ;).`, false);
