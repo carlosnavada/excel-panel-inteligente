@@ -39,7 +39,7 @@ async function analizarLibro() {
             let tableName = null;
             let tablaRef = null;
 
-            // 1. Intentar detectar tabla
+            // 1. Intentar detectar tabla PRIMERO
             try {
                 const tablas = hoja.tables;
                 tablas.load("items");
@@ -50,14 +50,24 @@ async function analizarLibro() {
                     tablaRef = tablas.items[0];
                     tableName = tablaRef.name;
 
-                    // Cargar columnas de forma robusta
                     try {
                         const cols = tablaRef.getColumns();
                         cols.load("items/name");
                         await context.sync();
                         headers = cols.items.map(c => c.name);
+                        
+                        // Si la tabla tiene columnas, usar tabla
+                        if (headers.length > 0) {
+                            // Calcular siguiente fila para tabla
+                            const bodyRange = tablaRef.getRangeBetweenHeaderAndTotal();
+                            bodyRange.load("rowCount");
+                            await context.sync();
+                            STATE.nextRow = bodyRange.rowCount + 1;
+                        }
                     } catch (e) {
                         console.warn("No se pudieron cargar columnas de tabla:", e.message);
+                        // Si falla, intentar como rango
+                        type = "rango";
                         headers = [];
                     }
                 }
@@ -66,7 +76,7 @@ async function analizarLibro() {
             }
 
             // 2. Si no hay tabla o falló, detectar rango
-            if (type === "rango" || headers.length === 0) {
+            if (type === "rango") {
                 try {
                     const usado = hoja.getUsedRange();
                     usado.load("rowCount, columnCount, columnIndex, values");
@@ -75,7 +85,7 @@ async function analizarLibro() {
                     if (usado.rowCount >= 1 && usado.columnCount >= 2) {
                         headers = usado.values[0].map(h => String(h).trim()).filter(h => h !== "");
                         STATE.startCol = usado.columnIndex;
-                        if (headers.length > 0) type = "rango";
+                        STATE.nextRow = usado.rowCount;
                     }
                 } catch (e) {
                     console.warn("Error al cargar rango:", e.message);
@@ -90,28 +100,14 @@ async function analizarLibro() {
             if (tiene("importe", "iva", "cliente", "total", "base", "factura")) profile = "factura";
             else if (tiene("stock", "referencia", "sku", "cantidad", "ubicacion")) profile = "inventario";
 
-            // 4. Calcular siguiente fila
-            let nextRow = 0;
-            if (type === "rango") {
-                try {
-                    const usado2 = hoja.getUsedRange();
-                    usado2.load("rowCount");
-                    await context.sync();
-                    nextRow = usado2.rowCount;
-                } catch (e) {
-                    nextRow = 1;
-                }
-            }
-
-            // 5. Actualizar estado
+            // 4. Actualizar estado
             STATE.profile = profile;
             STATE.type = type;
             STATE.tableName = tableName;
             STATE.headers = headers;
-            STATE.nextRow = nextRow;
             STATE.tablaRef = tablaRef;
 
-            // 6. Renderizar UI
+            // 5. Renderizar UI
             renderDiagnostico(hoja.name, headers, profile, type, tableName);
             renderFormulario(headers);
             renderBotones(profile);
@@ -122,7 +118,6 @@ async function analizarLibro() {
         feedback("Error al analizar el libro: " + error.message, false);
     }
 }
-
 // ====== RENDERIZADO ======
 function renderDiagnostico(hoja, headers, profile, type, tableName) {
     const ul = document.getElementById("lista-diagnostico");
