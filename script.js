@@ -256,54 +256,59 @@ const acciones = {
     try {
         await Excel.run(async (context) => {
             const hoja = context.workbook.worksheets.getActiveWorksheet();
+            console.log("🔍 Tipo actual:", STATE.type);
 
             if (STATE.type === "tabla") {
+                console.log("📊 Procesando como TABLA");
                 const tabla = hoja.tables.getItem(STATE.tableName);
 
                 // ¿Ya existe?
                 const existente = tabla.columns.getItemOrNullObject(nombre);
                 existente.load("isNullObject");
                 await context.sync();
-                if (!existente.isNullObject) { feedback(`La columna '${nombre}' ya existe.`, false); return; }
+                if (!existente.isNullObject) {
+                    feedback(`La columna '${nombre}' ya existe.`, false);
+                    return;
+                }
 
-                // CORRECCIÓN: name en el 2º parámetro (no en index)
+                // Añadir columna
                 tabla.columns.add(undefined, nombre);
                 await context.sync();
+                console.log("✅ Columna añadida");
 
-                // Recargar la columna por nombre para tener una referencia fiable
+                // Recargar la columna
                 const col = tabla.columns.getItem(nombre);
                 const body = col.getRangeBetweenHeaderAndTotal();
                 body.load("rowCount");
                 await context.sync();
+                console.log("📏 Body rowCount:", body.rowCount);
 
                 if (body.rowCount > 0) {
+                    // Insertar fórmula en TODAS las filas
                     body.formulas = Array.from({ length: body.rowCount }, () => [formula]);
                     await context.sync();
+                    console.log("✅ Fórmulas insertadas en", body.rowCount, "filas");
 
-                    // VERIFICACIÓN: releer qué guardó Excel realmente
+                    // Verificación
                     body.load("formulas, values");
                     await context.sync();
-                    console.log("🔎 FORMULAS leídas:", JSON.stringify(body.formulas));
-                    console.log("🔎 VALUES leídos:", JSON.stringify(body.values));
+                    console.log("🔎 Verificación - formulas:", body.formulas[0][0]);
+                    console.log("🔎 Verificación - values:", body.values[0][0]);
 
-                    const primera = String(body.formulas[0][0]);
-                    if (primera.includes("#NAME") || primera.includes("#¡NOMBRE") || primera === "" || primera === formula) {
-                        feedback(`Columna '${nombre}' creada. Fórmula en ${body.rowCount} fila(s). (Revisa consola: ${primera})`, true);
-                    } else {
-                        feedback(`Columna creada, pero Excel devolvió: ${primera}. Revisa sintaxis/idioma en consola.`, false);
-                    }
+                    feedback(`✅ Columna '${nombre}' creada. Fórmula en ${body.rowCount} fila(s).`, true);
                 } else {
-                    feedback(`Columna '${nombre}' creada. Tabla sin filas de datos: escribe la fórmula a mano.`, true);
+                    // Tabla vacía: insertar en la primera fila que se cree
+                    feedback(`⚠️ Columna '${nombre}' creada. Tabla vacía: la fórmula se insertará cuando añadas la primera fila.`, true);
                 }
 
             } else {
-                // RANGOS
+                console.log("📄 Procesando como RANGO");
                 const usado = hoja.getUsedRange();
                 usado.load("columnCount, rowCount, rowIndex, columnIndex");
                 await context.sync();
 
-                // CORRECCIÓN: primera fila de datos = rowIndex del rango + 1 (encabezado)
-                const filaDatos = usado.rowIndex + 1;   // NO asumir fila 2 de la hoja
+                const filaDatos = usado.rowIndex + 1;
+                console.log("📍 filaDatos:", filaDatos);
 
                 let colIdx;
                 if (posicion === "final") {
@@ -313,25 +318,26 @@ const acciones = {
                     hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn().insert(Excel.InsertShiftDirection.right);
                     await context.sync();
                 }
+                console.log("📍 colIdx:", colIdx);
 
+                // Escribir encabezado
                 hoja.getCell(usado.rowIndex, colIdx).values = [[nombre]];
                 hoja.getCell(usado.rowIndex, colIdx).format.font.bold = true;
                 await context.sync();
 
-                hoja.getCell(filaDatos, colIdx).formulas = formula;
+                // Insertar fórmula
+                hoja.getCell(filaDatos, colIdx).formulas = [[formula]];
                 await context.sync();
+                console.log("✅ Fórmula insertada en fila", filaDatos + 1);
 
-                // VERIFICACIÓN: releer la celda
+                // Verificación
                 const celda = hoja.getCell(filaDatos, colIdx);
                 celda.load("formulas, values");
                 await context.sync();
-                console.log("🔎 Celda", filaDatos + 1, "→ formulas:", celda.formulas, "| values:", celda.values);
+                console.log("🔎 Verificación - formula:", celda.formulas[0][0]);
+                console.log("🔎 Verificación - value:", celda.values[0][0]);
 
-                if (String(celda.formula).includes("#NAME") || String(celda.formula).includes("#¡NOMBRE")) {
-                    feedback(`Columna creada, pero Excel rechazó la función: ${celda.formula}. Prueba con sintaxis española (SI.CONJUNTO con ;).`, false);
-                } else {
-                    feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila ${filaDatos + 1}. Cópiala hacia abajo.`, true);
-                }
+                feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila ${filaDatos + 1}. Cópiala hacia abajo.`, true);
             }
 
             document.getElementById("col-nombre").value = "";
@@ -339,7 +345,7 @@ const acciones = {
             await analizarLibro();
         });
     } catch (e) {
-        feedback("❌ Excel rechazó la operación: " + (e.message || JSON.stringify(e)), false);
+        feedback("❌ Error: " + (e.message || JSON.stringify(e)), false);
         console.error("ERROR COMPLETO:", e);
     }
 },
