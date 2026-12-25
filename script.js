@@ -1,38 +1,3 @@
-carlosnavada
-excel-panel-inteligente
-Repository navigation
-Code
-Issues
-Pull requests
-Agents
-Actions
-Projects
-Wiki
-Security and quality
-Insights
-Settings
-Files
-Go to file
-t
-T
-icon.png
-index.html
-manifest.xml
-script.js
-styles.css
-excel-panel-inteligente
-/script.js
-carlosnavada
-carlosnavada
-Update script.js
-5dd6e64
- · 
-27 minutes ago
-
-Code
-
-Blame
-650 lines (562 loc) · 27 KB
 // ====== ESTADO GLOBAL ======
 const STATE = {
     profile: "generico",
