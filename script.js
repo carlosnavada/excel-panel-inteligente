@@ -261,7 +261,7 @@ const acciones = {
         }
     },
     
-    // ====== ACCIÓN: AÑADIR COLUMNA ======
+   // ====== ACCIÓN: AÑADIR COLUMNA (CORREGIDA) ======
     anadirColumna: async () => {
         const nombre = document.getElementById("col-nombre").value.trim();
         const formula = document.getElementById("col-formula").value.trim();
@@ -287,19 +287,19 @@ const acciones = {
                         return;
                     }
     
-                    // 2) Leer layout ANTES de añadir (nombres + columna de inicio)
+                    // 2) Leer layout ANTES de añadir
                     const header = tabla.getHeaderRowRange();
                     header.load("values, columnIndex");
                     await context.sync();
                     const nombres = header.values[0].map(h => String(h).trim());
                     const idxAbsolutos = nombres.map((_, i) => header.columnIndex + i);
     
-                    // 3) Crear la columna (firma probada que funcionaba)
-                    tabla.columns.add(nombre, null);
-                    await context.sync();          // <-- columna creada aquí
+                    // 3) Crear la columna (firma CORRECTA: undefined = al final, nombre = 2º parámetro)
+                    tabla.columns.add(undefined, nombre);
+                    await context.sync();
                     console.log("✅ Columna creada:", nombre);
     
-                    // 4) Ahora SÍ la fórmula, en un sync aparte
+                    // 4) Fórmula en sync aparte (si falla, la columna queda creada)
                     const col = tabla.columns.getItem(nombre);
                     const body = col.getRangeBetweenHeaderAndTotal();
                     body.load("rowCount, rowIndex");
@@ -319,8 +319,7 @@ const acciones = {
                             console.log("🔎 fila1 formula:", body.formulas[0][0], "| value:", body.values[0][0]);
                             feedback(`✅ Columna '${nombre}' creada con fórmula en ${body.rowCount} fila(s) (columna calculada).`, true);
                         } catch (eF) {
-                            // La columna ya existe; solo falló la fórmula
-                            feedback(`⚠️ Columna '${nombre}' creada, pero la fórmula falló: ${eF.message}. Prueba con coordenadas (C2) o SI.CONJUNTO con ;`, false);
+                            feedback(`⚠️ Columna '${nombre}' creada, pero la fórmula falló: ${eF.message}`, false);
                         }
                     } else {
                         feedback(`⚠️ Columna '${nombre}' creada. Tabla sin filas de datos.`, true);
@@ -331,7 +330,7 @@ const acciones = {
                     }
     
                 } else {
-                    // ===== RANGOS (ya te funciona, lo dejo igual) =====
+                    // ===== RANGOS (ya te funciona, sin cambios) =====
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount, rowIndex, columnIndex");
                     await context.sync();
