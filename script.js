@@ -84,7 +84,8 @@ async function analizarLibro() {
                     }
 
                     try {
-                        // Usar tabla.rows.count (existe en todas las versiones)
+                        tablaRef.rows.load("count");  // ← AÑADIR ESTA LÍNEA
+                        await context.sync();
                         STATE.nextRow = tablaRef.rows.count + 1;
                         console.log("📏 Filas de datos:", tablaRef.rows.count);
                     } catch (e) {
