@@ -84,12 +84,12 @@ async function analizarLibro() {
                     }
 
                     try {
-                        const bodyRange = tablaRef.getRangeBetweenHeaderAndTotal();
-                        bodyRange.load("rowCount");
-                        await context.sync();
-                        STATE.nextRow = bodyRange.rowCount + 1;
+                        // Usar tabla.rows.count (existe en todas las versiones)
+                        STATE.nextRow = tablaRef.rows.count + 1;
+                        console.log("📏 Filas de datos:", tablaRef.rows.count);
                     } catch (e) {
                         STATE.nextRow = 1;
+                        console.warn("⚠️ No se pudo calcular nextRow:", e.message);
                     }
                 }
             } catch (e) {
