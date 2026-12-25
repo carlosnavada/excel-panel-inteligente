@@ -9,17 +9,7 @@ const STATE = {
     tablaRef: null
 };
 
-// ====== CONFIGURACIÓN DE HERRAMIENTAS ======
-const HERRAMIENTAS = [
-    { id: "dupes", label: "🔍 Validar duplicados", profiles: ["factura", "inventario"], action: "mostrarSelectorDupes" },
-    { id: "cond", label: "🎨 Formato condicional (Barras de datos)", profiles: ["factura", "inventario"], action: "formatoCondicional" },
-    { id: "csv", label: "📤 Exportar a CSV", profiles: ["factura", "inventario"], action: "exportarCSV" },
-    { id: "stock_bajo", label: "⚠️ Resaltar stock bajo (<10)", profiles: ["inventario"], action: "resaltarStockBajo" },
-    { id: "limpiar", label: "🧹 Limpiar formato selección", profiles: ["generico", "factura", "inventario"], action: "limpiarFormato" },
-    { id: "hojas", label: "📑 Listar hojas", profiles: ["generico"], action: "listarHojas" }
-];
-
-// Convierte índice de columna (0-based) a letra A, B, ... AA, AB...
+// ====== HELPERS DE FÓRMULAS ======
 function indiceALetraCol(idx) {
     let s = "";
     while (idx >= 0) {
@@ -37,6 +27,16 @@ function transformarFormulaFila(f, nombres, idxAbsolutos, fila) {
     });
 }
 
+// ====== CONFIGURACIÓN DE HERRAMIENTAS ======
+const HERRAMIENTAS = [
+    { id: "dupes", label: "🔍 Validar duplicados", profiles: ["factura", "inventario"], action: "mostrarSelectorDupes" },
+    { id: "cond", label: "🎨 Formato condicional (Barras de datos)", profiles: ["factura", "inventario"], action: "formatoCondicional" },
+    { id: "csv", label: "📤 Exportar a CSV", profiles: ["factura", "inventario"], action: "exportarCSV" },
+    { id: "stock_bajo", label: "⚠️ Resaltar stock bajo (<10)", profiles: ["inventario"], action: "resaltarStockBajo" },
+    { id: "limpiar", label: "🧹 Limpiar formato selección", profiles: ["generico", "factura", "inventario"], action: "limpiarFormato" },
+    { id: "hojas", label: "📑 Listar hojas", profiles: ["generico"], action: "listarHojas" }
+];
+
 // ====== INICIALIZACIÓN ======
 Office.onReady((info) => {
     if (info.host === Office.HostType.Excel) {
@@ -44,7 +44,7 @@ Office.onReady((info) => {
     }
 });
 
-// ====== ANÁLISIS ROBUSTO ======
+// ====== ANÁLISIS ======
 async function analizarLibro() {
     try {
         await Excel.run(async (context) => {
@@ -69,7 +69,7 @@ async function analizarLibro() {
                     tableName = tablaRef.name;
                     console.log("✅ Tabla detectada:", tableName);
 
-                    // Intentar cargar columnas
+                    // Cargar columnas
                     try {
                         const cols = tablaRef.columns;
                         cols.load("items/name");
@@ -77,32 +77,23 @@ async function analizarLibro() {
                         headers = cols.items.map(c => c.name);
                         console.log("📋 Columnas:", headers);
                     } catch (e) {
-                        console.warn("⚠️ Falló columns, intentando getHeaderRowRange:", e.message);
-                        // Fallback: obtener encabezados desde la fila de encabezado
-                        try {
-                            const headerRange = tablaRef.getHeaderRowRange();
-                            headerRange.load("values");
-                            await context.sync();
-                            headers = headerRange.values[0].map(h => String(h).trim()).filter(h => h !== "");
-                            console.log("📋 Columnas (fallback):", headers);
-                        } catch (e2) {
-                            console.error("❌ No se pudieron obtener encabezados:", e2.message);
-                            headers = [];
-                        }
+                        console.warn("⚠️ Falló columns, fallback getHeaderRowRange:", e.message);
+                        const hr = tablaRef.getHeaderRowRange();
+                        hr.load("values");
+                        await context.sync();
+                        headers = hr.values[0].map(h => String(h).trim()).filter(h => h !== "");
                     }
 
-                    // Calcular nextRow
+                    // Calcular nextRow (con load explícito de rows.count)
                     try {
-                        const bodyRange = tablaRef.getRangeBetweenHeaderAndTotal();
-                        bodyRange.load("rowCount");
+                        tablaRef.rows.load("count");
                         await context.sync();
-                        STATE.nextRow = bodyRange.rowCount + 1;
-                        console.log("📏 Filas de datos:", bodyRange.rowCount);
+                        STATE.nextRow = tablaRef.rows.count + 1;
+                        console.log("📏 Filas de datos:", tablaRef.rows.count);
                     } catch (e) {
                         STATE.nextRow = 1;
+                        console.warn("⚠️ No se pudo calcular nextRow:", e.message);
                     }
-
-                    // NO cambiar type a "rango" aunque falle algo
                 }
             } catch (e) {
                 console.warn("Error al cargar tablas:", e.message);
@@ -154,6 +145,7 @@ async function analizarLibro() {
         feedback("Error al analizar el libro: " + error.message, false);
     }
 }
+
 // ====== RENDERIZADO ======
 function renderDiagnostico(hoja, headers, profile, type, tableName) {
     const ul = document.getElementById("lista-diagnostico");
@@ -184,6 +176,7 @@ function renderFormulario(headers) {
         const inp = document.createElement("input");
         inp.type = "text";
         inp.id = `inp-${i}`;
+        inp.name = `inp-${i}`;
         inp.placeholder = `Valor para ${h}`;
         cont.appendChild(lbl);
         cont.appendChild(inp);
@@ -213,7 +206,7 @@ function actualizarSelectorPosicion(headers) {
     const select = document.getElementById("col-posicion");
     if (!select) return;
     select.innerHTML = '<option value="final">Al final</option>';
-    
+
     headers.forEach((h, i) => {
         const opt = document.createElement("option");
         opt.value = i;
@@ -243,10 +236,12 @@ const acciones = {
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
                     tabla.addRow(null, [valores]);
+                    await context.sync();
                     feedback(`Registro añadido a tabla '${STATE.tableName}'.`, true);
                 } else {
                     const rango = hoja.getRangeByIndexes(STATE.nextRow, STATE.startCol, 1, valores.length);
                     rango.values = [valores];
+                    await context.sync();
                     STATE.nextRow++;
                     feedback("Registro añadido al rango.", true);
                 }
@@ -260,108 +255,103 @@ const acciones = {
             feedback("Error: " + e.message, false);
         }
     },
-    
-   // ====== ACCIÓN: AÑADIR COLUMNA (CORREGIDA) ======
+
+    // 2. AÑADIR COLUMNA PERSONALIZADA (patrón load→sync→add corregido)
     anadirColumna: async () => {
         const nombre = document.getElementById("col-nombre").value.trim();
         const formula = document.getElementById("col-formula").value.trim();
         const posicion = document.getElementById("col-posicion").value;
-    
+
         if (!nombre) { feedback("Introduce un nombre para la columna.", false); return; }
         if (!formula) { feedback("Introduce una fórmula.", false); return; }
         if (!formula.startsWith("=")) { feedback("La fórmula debe comenzar con '='", false); return; }
-    
+
         try {
             await Excel.run(async (context) => {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
-    
+
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
-    
-                    // 1) ¿Ya existe?
-                    const existente = tabla.columns.getItemOrNullObject(nombre);
-                    existente.load("isNullObject");
+
+                    // Cargar header + columnas en UN solo sync
+                    const header = tabla.getHeaderRowRange();
+                    header.load("values, columnIndex");
+                    tabla.columns.load("items/name");
                     await context.sync();
-                    if (!existente.isNullObject) {
+
+                    const nombres = header.values[0].map(h => String(h).trim());
+                    const idxAbsolutos = nombres.map((_, i) => header.columnIndex + i);
+
+                    // Comprobar duplicado vía array (sin getItemOrNullObject)
+                    if (tabla.columns.items.some(c => c.name.toLowerCase() === nombre.toLowerCase())) {
                         feedback(`La columna '${nombre}' ya existe.`, false);
                         return;
                     }
-    
-                    // 2) Leer layout ANTES de añadir
-                    const header = tabla.getHeaderRowRange();
-                    header.load("values, columnIndex");
-                    await context.sync();
-                    const nombres = header.values[0].map(h => String(h).trim());
-                    const idxAbsolutos = nombres.map((_, i) => header.columnIndex + i);
-    
-                    // 3) Crear la columna (firma CORRECTA: undefined = al final, nombre = 2º parámetro)
+
+                    // ADD como primera mutación tras el sync
                     tabla.columns.add(undefined, nombre);
                     await context.sync();
                     console.log("✅ Columna creada:", nombre);
-    
-                    // 4) Fórmula en sync aparte (si falla, la columna queda creada)
+
+                    // Recargar la columna nueva
                     const col = tabla.columns.getItem(nombre);
-                    const body = col.getRangeBetweenHeaderAndTotal();
+                    const body = col.getDataBodyRange();
                     body.load("rowCount, rowIndex");
                     await context.sync();
-    
+                    console.log("📏 Body rowCount:", body.rowCount);
+
                     if (body.rowCount > 0) {
-                        const filaInicio = body.rowIndex + 1;   // 1-based
-                        const arr = [];
+                        const filaInicio = body.rowIndex + 1;
+                        // Acumular asignaciones y UN solo sync final
                         for (let i = 0; i < body.rowCount; i++) {
-                            arr.push([transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i)]);
+                            const f = transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i);
+                            body.getCell(i, 0).formulas = [[f]];
                         }
                         try {
-                            body.formulas = arr;
                             await context.sync();
-                            body.load("formulas, values");
-                            await context.sync();
-                            console.log("🔎 fila1 formula:", body.formulas[0][0], "| value:", body.values[0][0]);
-                            feedback(`✅ Columna '${nombre}' creada con fórmula en ${body.rowCount} fila(s) (columna calculada).`, true);
+                            console.log("✅ Fórmulas insertadas");
+                            feedback(`✅ Columna '${nombre}' creada con fórmula en ${body.rowCount} fila(s).`, true);
                         } catch (eF) {
+                            console.warn("⚠️ Falló la fórmula:", eF.message);
                             feedback(`⚠️ Columna '${nombre}' creada, pero la fórmula falló: ${eF.message}`, false);
                         }
                     } else {
                         feedback(`⚠️ Columna '${nombre}' creada. Tabla sin filas de datos.`, true);
                     }
-    
+
                     if (posicion !== "final") {
                         feedback("ℹ️ En tablas la columna se añade al final (las refs estructuradas no dependen de posición).", true);
                     }
-    
+
                 } else {
-                    // ===== RANGOS (ya te funciona, sin cambios) =====
+                    // RANGOS (bloque intacto, ya funciona)
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount, rowIndex, columnIndex");
                     await context.sync();
-    
+
                     const filaDatos = usado.rowIndex + 1;
-    
+
                     let colIdx;
                     if (posicion === "final") {
                         colIdx = usado.columnIndex + usado.columnCount;
                     } else {
                         colIdx = usado.columnIndex + parseInt(posicion) + 1;
-                        hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn()
-                            .insert(Excel.InsertShiftDirection.right);
+                        const colARellenar = hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn();
+                        colARellenar.insert(Excel.InsertShiftDirection.right);
                         await context.sync();
                     }
-    
+
                     hoja.getCell(usado.rowIndex, colIdx).values = [[nombre]];
                     hoja.getCell(usado.rowIndex, colIdx).format.font.bold = true;
                     await context.sync();
-    
+
                     hoja.getCell(filaDatos, colIdx).formulas = [[formula]];
                     await context.sync();
-    
-                    const celda = hoja.getCell(filaDatos, colIdx);
-                    celda.load("formulas, values");
-                    await context.sync();
-                    console.log("🔎 Rango fila", filaDatos + 1, "→", celda.formulas[0][0], "|", celda.values[0][0]);
-    
+                    console.log("✅ Fórmula insertada en fila", filaDatos + 1);
+
                     feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila ${filaDatos + 1}. Cópiala hacia abajo.`, true);
                 }
-    
+
                 document.getElementById("col-nombre").value = "";
                 document.getElementById("col-formula").value = "";
                 await analizarLibro();
@@ -408,7 +398,7 @@ const acciones = {
 
                     const encabezados = usado.values[0].map(h => String(h).trim());
                     const idxRelativo = encabezados.findIndex(h => h === nombreColumna);
-                    
+
                     if (idxRelativo === -1) {
                         feedback(`No se encontró la columna '${nombreColumna}'.`, false);
                         return;
@@ -438,15 +428,14 @@ const acciones = {
                     return;
                 }
 
-                // CORRECCIÓN: solo cambiar color de fondo, NO el de fuente
                 for (let i = 0; i < valores.length; i++) {
                     const valStr = String(valores[i]).trim();
                     if (duplicados.has(valStr)) {
                         rangoCol.getCell(i, 0).format.fill.color = "#FFC7CE";
-                        // No cambiamos font.color para evitar problemas al limpiar
                     }
                 }
 
+                await context.sync();
                 feedback(`${duplicados.size} valores duplicados resaltados en '${nombreColumna}'.`, true);
             });
         } catch (e) {
@@ -454,7 +443,7 @@ const acciones = {
         }
     },
 
-    // 5. QUITAR RESALTADO (CORREGIDO)
+    // 5. QUITAR RESALTADO
     quitarResaltado: async () => {
         const select = document.getElementById("select-columna");
         const nombreColumna = select.value;
@@ -478,7 +467,6 @@ const acciones = {
                     rangoCol = hoja.getRangeByIndexes(1, idxAbsoluto, usado.rowCount - 1, 1);
                 }
 
-                // CORRECCIÓN: solo limpiar fill, no tocar font
                 rangoCol.format.fill.clear();
                 await context.sync();
 
@@ -506,6 +494,8 @@ const acciones = {
 
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
+                    tabla.rows.load("count");
+                    await context.sync();
                     if (tabla.rows.count === 0) { feedback("Tabla vacía.", false); return; }
 
                     for (let i = 0; i < tabla.columns.count; i++) {
@@ -599,12 +589,13 @@ const acciones = {
                     rangoCol = hoja.getRangeByIndexes(1, absoluteColIdx, STATE.nextRow - 1, 1);
                 }
 
-                const regla = rangoCol.format.conditionalFormats.addExcelCellIsRule(
+                rangoCol.format.conditionalFormats.addExcelCellIsRule(
                     Excel.ConditionalFormatOperator.lessThan,
                     ["10"],
                     null,
                     { color: "#FF0000" }
                 );
+                await context.sync();
                 feedback("Stock bajo (<10) resaltado.", true);
             });
         } catch (e) {
@@ -618,6 +609,7 @@ const acciones = {
             await Excel.run(async (context) => {
                 const rango = context.workbook.getSelectedRange();
                 rango.format.clear();
+                await context.sync();
                 feedback("Formato limpiado.", true);
             });
         } catch (e) {
