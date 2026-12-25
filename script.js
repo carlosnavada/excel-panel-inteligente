@@ -262,120 +262,117 @@ const acciones = {
         }
     },
     
-    // 2. AÑADIR COLUMNA PERSONALIZADA
+    // ====== ACCIÓN: AÑADIR COLUMNA ======
     anadirColumna: async () => {
-    const nombre = document.getElementById("col-nombre").value.trim();
-    const formula = document.getElementById("col-formula").value.trim();
-    const posicion = document.getElementById("col-posicion").value;
-
-    if (!nombre) { feedback("Introduce un nombre para la columna.", false); return; }
-    if (!formula) { feedback("Introduce una fórmula.", false); return; }
-    if (!formula.startsWith("=")) { feedback("La fórmula debe comenzar con '='", false); return; }
-
-    try {
-        await Excel.run(async (context) => {
-            const hoja = context.workbook.worksheets.getActiveWorksheet();
-            console.log("🔍 Tipo actual:", STATE.type);
-        if (STATE.type === "tabla") {
-            const tabla = hoja.tables.getItem(STATE.tableName);
-        
-            // ¿Ya existe?
-            const existente = tabla.columns.getItemOrNullObject(nombre);
-            existente.load("isNullObject");
-            await context.sync();
-            if (!existente.isNullObject) {
-                feedback(`La columna '${nombre}' ya existe.`, false);
-                return;
-            }
-        
-            // Leer layout de la tabla (nombres + columna de inicio) ANTES de añadir
-            const header = tabla.getHeaderRowRange();
-            header.load("values, columnIndex");
-            await context.sync();
-            const nombres = header.values[0].map(h => String(h).trim());
-            const idxAbsolutos = nombres.map((_, i) => header.columnIndex + i);
-        
-            // Añadir columna (en tablas siempre al final; las refs estructuradas no dependen de posición)
-            tabla.columns.add(undefined, nombre);
-            await context.sync();
-        
-            // Recargar el cuerpo de la nueva columna
-            const col = tabla.columns.getItem(nombre);
-            const body = col.getRangeBetweenHeaderAndTotal();
-            body.load("rowCount, rowIndex");
-            await context.sync();
-        
-            if (body.rowCount > 0) {
-                const filaInicio = body.rowIndex + 1;   // 1-based para la fórmula
-                const arr = [];
-                for (let i = 0; i < body.rowCount; i++) {
-                    arr.push([transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i)]);
-                }
-                body.formulas = arr;                     // array 2D → sí escribe
-                await context.sync();
-        
-                // Verificación: releer qué guardó Excel
-                body.load("formulas, values");
-                await context.sync();
-                console.log("🔎 fila1 formula:", body.formulas[0][0], "| value:", body.values[0][0]);
-                feedback(`✅ Columna '${nombre}' creada con fórmula en ${body.rowCount} fila(s) (calculated column).`, true);
-            } else {
-                feedback(`⚠️ Columna '${nombre}' creada. Tabla sin filas de datos.`, true);
-            }
-        
-            if (posicion !== "final") {
-                feedback("ℹ️ En tablas la columna se añade al final (las referencias [@X] no dependen de la posición).", true);
-            }
-        }
-
-else {
-                console.log("📄 Procesando como RANGO");
-                const usado = hoja.getUsedRange();
-                usado.load("columnCount, rowCount, rowIndex, columnIndex");
-                await context.sync();
-
-                const filaDatos = usado.rowIndex + 1;
-                console.log("📍 filaDatos:", filaDatos);
-
-                let colIdx;
-                if (posicion === "final") {
-                    colIdx = usado.columnIndex + usado.columnCount;
-                } else {
-                    colIdx = usado.columnIndex + parseInt(posicion) + 1;
-                    hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn().insert(Excel.InsertShiftDirection.right);
+        const nombre = document.getElementById("col-nombre").value.trim();
+        const formula = document.getElementById("col-formula").value.trim();
+        const posicion = document.getElementById("col-posicion").value;
+    
+        if (!nombre) { feedback("Introduce un nombre para la columna.", false); return; }
+        if (!formula) { feedback("Introduce una fórmula.", false); return; }
+        if (!formula.startsWith("=")) { feedback("La fórmula debe comenzar con '='", false); return; }
+    
+        try {
+            await Excel.run(async (context) => {
+                const hoja = context.workbook.worksheets.getActiveWorksheet();
+    
+                if (STATE.type === "tabla") {
+                    const tabla = hoja.tables.getItem(STATE.tableName);
+    
+                    // 1) ¿Ya existe?
+                    const existente = tabla.columns.getItemOrNullObject(nombre);
+                    existente.load("isNullObject");
                     await context.sync();
+                    if (!existente.isNullObject) {
+                        feedback(`La columna '${nombre}' ya existe.`, false);
+                        return;
+                    }
+    
+                    // 2) Leer layout ANTES de añadir (nombres + columna de inicio)
+                    const header = tabla.getHeaderRowRange();
+                    header.load("values, columnIndex");
+                    await context.sync();
+                    const nombres = header.values[0].map(h => String(h).trim());
+                    const idxAbsolutos = nombres.map((_, i) => header.columnIndex + i);
+    
+                    // 3) Crear la columna (firma probada que funcionaba)
+                    tabla.columns.add(nombre, null);
+                    await context.sync();          // <-- columna creada aquí
+                    console.log("✅ Columna creada:", nombre);
+    
+                    // 4) Ahora SÍ la fórmula, en un sync aparte
+                    const col = tabla.columns.getItem(nombre);
+                    const body = col.getRangeBetweenHeaderAndTotal();
+                    body.load("rowCount, rowIndex");
+                    await context.sync();
+    
+                    if (body.rowCount > 0) {
+                        const filaInicio = body.rowIndex + 1;   // 1-based
+                        const arr = [];
+                        for (let i = 0; i < body.rowCount; i++) {
+                            arr.push([transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i)]);
+                        }
+                        try {
+                            body.formulas = arr;
+                            await context.sync();
+                            body.load("formulas, values");
+                            await context.sync();
+                            console.log("🔎 fila1 formula:", body.formulas[0][0], "| value:", body.values[0][0]);
+                            feedback(`✅ Columna '${nombre}' creada con fórmula en ${body.rowCount} fila(s) (columna calculada).`, true);
+                        } catch (eF) {
+                            // La columna ya existe; solo falló la fórmula
+                            feedback(`⚠️ Columna '${nombre}' creada, pero la fórmula falló: ${eF.message}. Prueba con coordenadas (C2) o SI.CONJUNTO con ;`, false);
+                        }
+                    } else {
+                        feedback(`⚠️ Columna '${nombre}' creada. Tabla sin filas de datos.`, true);
+                    }
+    
+                    if (posicion !== "final") {
+                        feedback("ℹ️ En tablas la columna se añade al final (las refs estructuradas no dependen de posición).", true);
+                    }
+    
+                } else {
+                    // ===== RANGOS (ya te funciona, lo dejo igual) =====
+                    const usado = hoja.getUsedRange();
+                    usado.load("columnCount, rowCount, rowIndex, columnIndex");
+                    await context.sync();
+    
+                    const filaDatos = usado.rowIndex + 1;
+    
+                    let colIdx;
+                    if (posicion === "final") {
+                        colIdx = usado.columnIndex + usado.columnCount;
+                    } else {
+                        colIdx = usado.columnIndex + parseInt(posicion) + 1;
+                        hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn()
+                            .insert(Excel.InsertShiftDirection.right);
+                        await context.sync();
+                    }
+    
+                    hoja.getCell(usado.rowIndex, colIdx).values = [[nombre]];
+                    hoja.getCell(usado.rowIndex, colIdx).format.font.bold = true;
+                    await context.sync();
+    
+                    hoja.getCell(filaDatos, colIdx).formulas = [[formula]];
+                    await context.sync();
+    
+                    const celda = hoja.getCell(filaDatos, colIdx);
+                    celda.load("formulas, values");
+                    await context.sync();
+                    console.log("🔎 Rango fila", filaDatos + 1, "→", celda.formulas[0][0], "|", celda.values[0][0]);
+    
+                    feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila ${filaDatos + 1}. Cópiala hacia abajo.`, true);
                 }
-                console.log("📍 colIdx:", colIdx);
-
-                // Escribir encabezado
-                hoja.getCell(usado.rowIndex, colIdx).values = [[nombre]];
-                hoja.getCell(usado.rowIndex, colIdx).format.font.bold = true;
-                await context.sync();
-
-                // Insertar fórmula
-                hoja.getCell(filaDatos, colIdx).formulas = [[formula]];
-                await context.sync();
-                console.log("✅ Fórmula insertada en fila", filaDatos + 1);
-
-                // Verificación
-                const celda = hoja.getCell(filaDatos, colIdx);
-                celda.load("formulas, values");
-                await context.sync();
-                console.log("🔎 Verificación - formula:", celda.formulas[0][0]);
-                console.log("🔎 Verificación - value:", celda.values[0][0]);
-
-                feedback(`✅ Columna '${nombre}' insertada. Fórmula en fila ${filaDatos + 1}. Cópiala hacia abajo.`, true);
-            }
-
-            document.getElementById("col-nombre").value = "";
-            document.getElementById("col-formula").value = "";
-            await analizarLibro();
-        });
-    } catch (e) {
-        feedback("❌ Error: " + (e.message || JSON.stringify(e)), false);
-        console.error("ERROR COMPLETO:", e);
-    }
-},
+    
+                document.getElementById("col-nombre").value = "";
+                document.getElementById("col-formula").value = "";
+                await analizarLibro();
+            });
+        } catch (e) {
+            feedback("❌ Error: " + (e.message || JSON.stringify(e)), false);
+            console.error("ERROR COMPLETO:", e);
+        }
+    },
 
     // 3. MOSTRAR SELECTOR DE DUPLICADOS
     mostrarSelectorDupes: () => {
