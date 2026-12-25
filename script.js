@@ -358,6 +358,88 @@ const acciones = {
             console.error("ERROR COMPLETO:", e);
         }
     },
+
+    // 3. MOSTRAR SELECTOR DE DUPLICADOS
+    mostrarSelectorDupes: () => {
+        const select = document.getElementById("select-columna");
+        select.innerHTML = "";
+
+        STATE.headers.forEach((h, i) => {
+            const opt = document.createElement("option");
+            opt.value = h;
+            opt.innerText = h;
+            select.appendChild(opt);
+        });
+
+        document.getElementById("bloque-dupes").style.display = "block";
+        feedback("Selecciona la columna y pulsa 'Validar ahora'.", true);
+    },
+
+    // 4. EJECUTAR VALIDACIÓN DE DUPLICADOS
+    ejecutarDuplicados: async () => {
+        const select = document.getElementById("select-columna");
+        const nombreColumna = select.value;
+
+        try {
+            await Excel.run(async (context) => {
+                const hoja = context.workbook.worksheets.getActiveWorksheet();
+                let rangoCol;
+
+                if (STATE.type === "tabla") {
+                    const tabla = hoja.tables.getItem(STATE.tableName);
+                    rangoCol = tabla.columns.getItem(nombreColumna).getDataBodyRange();
+                } else {
+                    const usado = hoja.getUsedRange();
+                    usado.load("rowCount, columnCount, columnIndex, values");
+                    await context.sync();
+
+                    const encabezados = usado.values[0].map(h => String(h).trim());
+                    const idxRelativo = encabezados.findIndex(h => h === nombreColumna);
+                    
+                    if (idxRelativo === -1) {
+                        feedback(`No se encontró la columna '${nombreColumna}'.`, false);
+                        return;
+                    }
+
+                    const idxAbsoluto = usado.columnIndex + idxRelativo;
+                    rangoCol = hoja.getRangeByIndexes(1, idxAbsoluto, usado.rowCount - 1, 1);
+                }
+
+                rangoCol.load("values");
+                await context.sync();
+
+                const valores = rangoCol.values.flat();
+                const vistos = new Set();
+                const duplicados = new Set();
+
+                valores.forEach(v => {
+                    const valStr = String(v).trim();
+                    if (valStr !== "" && valStr !== "null" && valStr !== "undefined") {
+                        if (vistos.has(valStr)) duplicados.add(valStr);
+                        else vistos.add(valStr);
+                    }
+                });
+
+                if (duplicados.size === 0) {
+                    feedback(`No hay duplicados en '${nombreColumna}'.`, true);
+                    return;
+                }
+
+                // CORRECCIÓN: solo cambiar color de fondo, NO el de fuente
+                for (let i = 0; i < valores.length; i++) {
+                    const valStr = String(valores[i]).trim();
+                    if (duplicados.has(valStr)) {
+                        rangoCol.getCell(i, 0).format.fill.color = "#FFC7CE";
+                        // No cambiamos font.color para evitar problemas al limpiar
+                    }
+                }
+
+                feedback(`${duplicados.size} valores duplicados resaltados en '${nombreColumna}'.`, true);
+            });
+        } catch (e) {
+            feedback("Error: " + e.message, false);
+        }
+    },
         
     // 5. QUITAR RESALTADO
     quitarResaltado: async () => {
