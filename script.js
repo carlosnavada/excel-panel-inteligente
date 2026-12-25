@@ -276,51 +276,59 @@ const acciones = {
         await Excel.run(async (context) => {
             const hoja = context.workbook.worksheets.getActiveWorksheet();
             console.log("🔍 Tipo actual:", STATE.type);
-
-            if (STATE.type === "tabla") {
-                console.log("📊 Procesando como TABLA");
-                const tabla = hoja.tables.getItem(STATE.tableName);
-
-                // ¿Ya existe?
-                const existente = tabla.columns.getItemOrNullObject(nombre);
-                existente.load("isNullObject");
-                await context.sync();
-                if (!existente.isNullObject) {
-                    feedback(`La columna '${nombre}' ya existe.`, false);
-                    return;
+        if (STATE.type === "tabla") {
+            const tabla = hoja.tables.getItem(STATE.tableName);
+        
+            // ¿Ya existe?
+            const existente = tabla.columns.getItemOrNullObject(nombre);
+            existente.load("isNullObject");
+            await context.sync();
+            if (!existente.isNullObject) {
+                feedback(`La columna '${nombre}' ya existe.`, false);
+                return;
+            }
+        
+            // Leer layout de la tabla (nombres + columna de inicio) ANTES de añadir
+            const header = tabla.getHeaderRowRange();
+            header.load("values, columnIndex");
+            await context.sync();
+            const nombres = header.values[0].map(h => String(h).trim());
+            const idxAbsolutos = nombres.map((_, i) => header.columnIndex + i);
+        
+            // Añadir columna (en tablas siempre al final; las refs estructuradas no dependen de posición)
+            tabla.columns.add(undefined, nombre);
+            await context.sync();
+        
+            // Recargar el cuerpo de la nueva columna
+            const col = tabla.columns.getItem(nombre);
+            const body = col.getRangeBetweenHeaderAndTotal();
+            body.load("rowCount, rowIndex");
+            await context.sync();
+        
+            if (body.rowCount > 0) {
+                const filaInicio = body.rowIndex + 1;   // 1-based para la fórmula
+                const arr = [];
+                for (let i = 0; i < body.rowCount; i++) {
+                    arr.push([transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i)]);
                 }
-
-                // Añadir columna
-                tabla.columns.add(undefined, nombre);
+                body.formulas = arr;                     // array 2D → sí escribe
                 await context.sync();
-                console.log("✅ Columna añadida");
-
-                // Recargar la columna
-                const col = tabla.columns.getItem(nombre);
-                const body = col.getRangeBetweenHeaderAndTotal();
-                body.load("rowCount");
+        
+                // Verificación: releer qué guardó Excel
+                body.load("formulas, values");
                 await context.sync();
-                console.log("📏 Body rowCount:", body.rowCount);
-
-                if (body.rowCount > 0) {
-                    // Insertar fórmula en TODAS las filas
-                    body.formulas = Array.from({ length: body.rowCount }, () => [formula]);
-                    await context.sync();
-                    console.log("✅ Fórmulas insertadas en", body.rowCount, "filas");
-
-                    // Verificación
-                    body.load("formulas, values");
-                    await context.sync();
-                    console.log("🔎 Verificación - formulas:", body.formulas[0][0]);
-                    console.log("🔎 Verificación - values:", body.values[0][0]);
-
-                    feedback(`✅ Columna '${nombre}' creada. Fórmula en ${body.rowCount} fila(s).`, true);
-                } else {
-                    // Tabla vacía: insertar en la primera fila que se cree
-                    feedback(`⚠️ Columna '${nombre}' creada. Tabla vacía: la fórmula se insertará cuando añadas la primera fila.`, true);
-                }
-
+                console.log("🔎 fila1 formula:", body.formulas[0][0], "| value:", body.values[0][0]);
+                feedback(`✅ Columna '${nombre}' creada con fórmula en ${body.rowCount} fila(s) (calculated column).`, true);
             } else {
+                feedback(`⚠️ Columna '${nombre}' creada. Tabla sin filas de datos.`, true);
+            }
+        
+            if (posicion !== "final") {
+                feedback("ℹ️ En tablas la columna se añade al final (las referencias [@X] no dependen de la posición).", true);
+            }
+        }
+
+else {
                 console.log("📄 Procesando como RANGO");
                 const usado = hoja.getUsedRange();
                 usado.load("columnCount, rowCount, rowIndex, columnIndex");
