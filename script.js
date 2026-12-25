@@ -29,11 +29,10 @@ function indiceALetraCol(idx) {
     return s;
 }
 
-// Reemplaza cada [@NombreColumna] por la referencia de celda de esa fila (C2, C3...)
 function transformarFormulaFila(f, nombres, idxAbsolutos, fila) {
     return f.replace(/\[@([^\]]+)\]/g, (m, nombre) => {
         const i = nombres.findIndex(n => n.toLowerCase() === nombre.toLowerCase());
-        if (i === -1) return m;                 // no es columna de la tabla, se deja igual
+        if (i === -1) return m;
         return indiceALetraCol(idxAbsolutos[i]) + fila;
     });
 }
