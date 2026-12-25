@@ -33,8 +33,6 @@ async function analizarLibro() {
             const hoja = context.workbook.worksheets.getActiveWorksheet();
             hoja.load("name");
             await context.sync();
-            
-            console.log("🔍 Hoja activa:", hoja.name);
 
             let headers = [];
             let type = "rango";
@@ -44,47 +42,56 @@ async function analizarLibro() {
             // 1. Detectar tabla
             try {
                 const tablas = hoja.tables;
-                tablas.load("items/name, items/id");
+                tablas.load("items");
                 await context.sync();
-                
-                console.log("📊 Tablas encontradas:", tablas.items.length);
-                console.log("📊 Nombres:", tablas.items.map(t => t.name));
 
                 if (tablas.items.length > 0) {
                     type = "tabla";
                     tablaRef = tablas.items[0];
                     tableName = tablaRef.name;
-                    console.log("✅ Tipo asignado: TABLA -", tableName);
+                    console.log("✅ Tabla detectada:", tableName);
 
-                    // Cargar columnas
+                    // Intentar cargar columnas
                     try {
-                        const cols = tablaRef.getColumns();
+                        const cols = tablaRef.columns;
                         cols.load("items/name");
                         await context.sync();
                         headers = cols.items.map(c => c.name);
-                        console.log("📋 Columnas de tabla:", headers);
-                        
-                        // Calcular nextRow
+                        console.log("📋 Columnas:", headers);
+                    } catch (e) {
+                        console.warn("⚠️ Falló columns, intentando getHeaderRowRange:", e.message);
+                        // Fallback: obtener encabezados desde la fila de encabezado
+                        try {
+                            const headerRange = tablaRef.getHeaderRowRange();
+                            headerRange.load("values");
+                            await context.sync();
+                            headers = headerRange.values[0].map(h => String(h).trim()).filter(h => h !== "");
+                            console.log("📋 Columnas (fallback):", headers);
+                        } catch (e2) {
+                            console.error("❌ No se pudieron obtener encabezados:", e2.message);
+                            headers = [];
+                        }
+                    }
+
+                    // Calcular nextRow
+                    try {
                         const bodyRange = tablaRef.getRangeBetweenHeaderAndTotal();
                         bodyRange.load("rowCount");
                         await context.sync();
                         STATE.nextRow = bodyRange.rowCount + 1;
-                        console.log("📏 Filas de datos:", bodyRange.rowCount, "→ nextRow:", STATE.nextRow);
+                        console.log("📏 Filas de datos:", bodyRange.rowCount);
                     } catch (e) {
-                        console.warn("⚠️ No se pudieron cargar columnas de tabla:", e.message);
-                        type = "rango";
-                        headers = [];
+                        STATE.nextRow = 1;
                     }
-                } else {
-                    console.log("ℹ️ No hay tablas en la hoja");
+
+                    // NO cambiar type a "rango" aunque falle algo
                 }
             } catch (e) {
-                console.error("❌ Error al cargar tablas:", e.message);
+                console.warn("Error al cargar tablas:", e.message);
             }
 
-            // 2. Si no hay tabla o falló, detectar rango
+            // 2. Si no hay tabla, detectar rango
             if (type === "rango") {
-                console.log("🔄 Intentando detectar como rango...");
                 try {
                     const usado = hoja.getUsedRange();
                     usado.load("rowCount, columnCount, columnIndex, values");
@@ -94,11 +101,10 @@ async function analizarLibro() {
                         headers = usado.values[0].map(h => String(h).trim()).filter(h => h !== "");
                         STATE.startCol = usado.columnIndex;
                         STATE.nextRow = usado.rowCount;
-                        console.log("📋 Encabezados de rango:", headers);
-                        console.log("📏 Columna inicio:", STATE.startCol, "→ nextRow:", STATE.nextRow);
+                        console.log("📋 Rango detectado - Columnas:", headers);
                     }
                 } catch (e) {
-                    console.warn("⚠️ Error al cargar rango:", e.message);
+                    console.warn("Error al cargar rango:", e.message);
                 }
             }
 
@@ -117,7 +123,7 @@ async function analizarLibro() {
             STATE.headers = headers;
             STATE.tablaRef = tablaRef;
 
-            console.log("🎯 Estado final:", { type, tableName, profile, headers: headers.length });
+            console.log("🎯 Estado final:", { type, tableName, profile, headersCount: headers.length });
 
             // 5. Renderizar UI
             renderDiagnostico(hoja.name, headers, profile, type, tableName);
@@ -126,7 +132,7 @@ async function analizarLibro() {
             actualizarSelectorPosicion(headers);
         });
     } catch (error) {
-        console.error("💥 Error crítico en analizarLibro:", error);
+        console.error("Error crítico:", error);
         feedback("Error al analizar el libro: " + error.message, false);
     }
 }
