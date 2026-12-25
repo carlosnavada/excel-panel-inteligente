@@ -303,20 +303,18 @@ const acciones = {
 
                     // Recargar la columna
                     const col = tabla.columns.getItem(nombre);
-                    const body = col.getRangeBetweenHeaderAndTotal();
+                    const body = col.getDataBodyRange();  // ✅ Existe en todas las versiones
                     body.load("rowCount, rowIndex");
                     await context.sync();
-                    console.log("📏 Body rowCount:", body.rowCount);
-
+                    console.log("📏 Body rowCount:", body.rowCount, "rowIndex:", body.rowIndex);
+                    
                     if (body.rowCount > 0) {
-                        // Escribir fórmula Celda a celda (más fiable que array 2D)
                         const filaInicio = body.rowIndex + 1;
-                        try {
-                            for (let i = 0; i < body.rowCount; i++) {
-                                const formulaFila = transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i);
-                                body.getCell(i, 0).formulas = [[formulaFila]];
-                                await context.sync();
-                            }
+                        for (let i = 0; i < body.rowCount; i++) {
+                            const formulaFila = transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i);
+                            body.getCell(i, 0).formulas = [[formulaFila]];
+                            await context.sync();
+                        }
                             console.log("✅ Fórmulas insertadas celda a celda");
                             feedback(`✅ Columna '${nombre}' creada con fórmula en ${body.rowCount} fila(s).`, true);
                         } catch (eF) {
