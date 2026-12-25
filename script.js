@@ -19,6 +19,25 @@ const HERRAMIENTAS = [
     { id: "hojas", label: "📑 Listar hojas", profiles: ["generico"], action: "listarHojas" }
 ];
 
+// Convierte índice de columna (0-based) a letra A, B, ... AA, AB...
+function indiceALetraCol(idx) {
+    let s = "";
+    while (idx >= 0) {
+        s = String.fromCharCode(65 + (idx % 26)) + s;
+        idx = Math.floor(idx / 26) - 1;
+    }
+    return s;
+}
+
+// Reemplaza cada [@NombreColumna] por la referencia de celda de esa fila (C2, C3...)
+function transformarFormulaFila(f, nombres, idxAbsolutos, fila) {
+    return f.replace(/\[@([^\]]+)\]/g, (m, nombre) => {
+        const i = nombres.findIndex(n => n.toLowerCase() === nombre.toLowerCase());
+        if (i === -1) return m;                 // no es columna de la tabla, se deja igual
+        return indiceALetraCol(idxAbsolutos[i]) + fila;
+    });
+}
+
 // ====== INICIALIZACIÓN ======
 Office.onReady((info) => {
     if (info.host === Office.HostType.Excel) {
