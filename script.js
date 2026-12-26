@@ -593,44 +593,38 @@ const acciones = {
     },
 
     // 8. RESALTAR STOCK BAJO
-    resaltarStockBajo: asíncrono () => {
-        Prueba {
-            espera Excel.run(asíncrono (contexto) => { const hoja = context.workbook.worksheets.getActiveWorksheet();
+    resaltarStockBajo: async () => {
+        try {
+            await Excel.run(async (context) => {
+                const hoja = context.workbook.worksheets.getActiveWorksheet();
                 const idxStock = STATE.headers.findIndex(h => h.toLowerCase().includes("stock"));
-                si (idxStock === -1) {
- Feedback("No se encontró columna 'Stock'.", falso);
-                    Regreso;
+                if (idxStock === -1) {
+                    feedback("No se encontró columna 'Stock'.", false);
+                    return;
                 }
 
-                Vuelo rangoCol;
-                si (STATE.type === "tabla") {
+                let rangoCol;
+                if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
                     rangoCol = tabla.columns.getItemAt(idxStock).getDataBodyRange();
-                } si no, {
-                    const numFilas = Matemáticas.max(0, STATE.nextRow - 1);
-                    si (numFilas === 0) {
- Feedback("Sin filas de datos para resaltar.", falso);
-                        Regreso;
-                    }
+                } else {
                     const absoluteColIdx = STATE.startCol + idxStock;
-                    rangoCol = hoja.getRangeByIndexes(1, absoluteColIdx, numFilas, 1);
+                    rangoCol = hoja.getRangeByIndexes(1, absoluteColIdx, STATE.nextRow - 1, 1);
                 }
 
-                const cf = rangoCol.conditionalFormats.add(Excel.ConditionalFormatType.cellValue);
-                cf.cellValue.rule = {
-                    Fórmula1: "10",
-                    operador: Excel.ConditionalCellValueOperator.lessThan
-                };
-                cf.cellValue.format.fill.color = "#FFC7CE";
-                cf.cellValue.format.font.color = "#9C0006";
-
-                espera context.sync();
- Feedback("Stock bajo (<10) resaltado.", Cierto);
+                const regla = rangoCol.format.conditionalFormats.addExcelCellIsRule(
+                    Excel.ConditionalFormatOperator.lessThan,
+                    ["10"],
+                    null,
+                    { color: "#FF0000" }
+                );
+                feedback("Stock bajo (<10) resaltado.", true);
             });
-        } Atrapa (e) {
- Feedback("Error: " + e.message, falso);
+        } catch (e) {
+            feedback("Error: " + e.message, false);
         }
     },
+
     // 9. LIMPIAR FORMATO
     limpiarFormato: async () => {
         try {
