@@ -639,30 +639,65 @@ const acciones = {
         }
     },
 
-    // 9. LIMPIAR FORMATO (toda la tabla o rango actual; fallback a selección)
+    // 9. LIMPIAR FORMATO (automático en tabla o rango; sin depender de selección)
     limpiarFormato: async () => {
         try {
             await Excel.run(async (context) => {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
-                let rango;
+                const tablas = hoja.tables;
+                tablas.load("items/name");
+                await context.sync();
 
                 if (STATE.type === "tabla" && STATE.tableName) {
                     const tabla = hoja.tables.getItem(STATE.tableName);
-                    rango = tabla.getDataBodyRange();
-                } else {
-                    try {
-                        rango = hoja.getUsedRange();
-                        rango.load("rowCount");
-                        await context.sync();
-                    } catch (_) {
-                        rango = context.workbook.getSelectedRange();
-                    }
+                    const cuerpo = tabla.getDataBodyRange();
+                    const total = tabla.getRange();
+
+                    cuerpo.conditionalFormats.clearAll();
+                    total.conditionalFormats.clearAll();
+                    await context.sync();
+
+                    cuerpo.clear(Excel.ClearApplyTo.formats);
+                    await context.sync();
+
+                    feedback("Formato y reglas condicionales limpiados en la tabla.", true);
+                    return;
                 }
 
-                rango.conditionalFormats.clearAll();
-                rango.clear(Excel.ClearApplyTo.formats);
-                await context.sync();
-                feedback("Formato y reglas condicionales limpiados.", true);
+                if (tablas.items.length > 0) {
+                    const tabla = tablas.items[0];
+                    const cuerpo = tabla.getDataBodyRange();
+                    cuerpo.conditionalFormats.clearAll();
+                    tabla.getRange().conditionalFormats.clearAll();
+                    await context.sync();
+
+                    cuerpo.clear(Excel.ClearApplyTo.formats);
+                    await context.sync();
+
+                    feedback("Formato y reglas condicionales limpiados en la tabla detectada.", true);
+                    return;
+                }
+
+                // Rango sin tabla
+                try {
+                    const usado = hoja.getUsedRange();
+                    usado.load("rowCount");
+                    await context.sync();
+
+                    usado.conditionalFormats.clearAll();
+                    await context.sync();
+
+                    usado.clear(Excel.ClearApplyTo.formats);
+                    await context.sync();
+
+                    feedback("Formato y reglas condicionales limpiados en el rango.", true);
+                } catch (_) {
+                    const sel = context.workbook.getSelectedRange();
+                    sel.conditionalFormats.clearAll();
+                    sel.clear(Excel.ClearApplyTo.formats);
+                    await context.sync();
+                    feedback("Formato limpiado en la selección actual.", true);
+                }
             });
         } catch (e) {
             feedback("Error: " + e.message, false);
