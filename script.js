@@ -27,6 +27,30 @@ function transformarFormulaFila(f, nombres, idxAbsolutos, fila) {
     });
 }
 
+function desplazarFormulaRango(formula, nombres, idxAbsolutos, filaDestino, filaBase = 2) {
+    let f = transformarFormulaFila(formula, nombres, idxAbsolutos, filaDestino);
+    const deltaFila = filaDestino - filaBase;
+    if (deltaFila === 0) return f;
+
+    // 1. Proteger literales entre comillas dobles
+    const literales = [];
+    f = f.replace(/"[^"]*"/g, (match) => {
+        literales.push(match);
+        return `__LIT_${literales.length - 1}__`;
+    });
+
+    // 2. Desplazar referencias A1 relativas sin depender de lookbehind
+    f = f.replace(/(^|[^A-Z0-9_.$!])(\$?[A-Z]{1,3})(\$?)(\d+)(?![A-Z0-9_.$(])/gi, (match, prefijo, colPart, rowLock, rowNum) => {
+        if (rowLock === "$") return match;
+        const nuevaFila = parseInt(rowNum, 10) + deltaFila;
+        if (nuevaFila < 1) return match;
+        return `${prefijo}${colPart}${rowLock}${nuevaFila}`;
+    });
+
+    // 3. Restaurar literales
+    return f.replace(/__LIT_(\d+)__/g, (_, i) => literales[Number(i)]);
+}
+
 // ====== CONFIGURACIÓN DE HERRAMIENTAS ======
 const HERRAMIENTAS = [
     { id: "dupes", label: "🔍 Validar duplicados", profiles: ["factura", "inventario"], action: "mostrarSelectorDupes" },
