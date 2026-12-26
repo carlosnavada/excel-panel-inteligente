@@ -488,49 +488,68 @@ const acciones = {
             await Excel.run(async (context) => {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
                 let aplicadas = 0;
-
-                const aplicarDataBar = async (rango) => {
-                    try {
-                        const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
-                        cf.dataBar.barColor = "#0078d4";
-                        return true;
-                    } catch (e) { return false; }
+    
+                const esMayormenteNumerica = (valores2D) => {
+                    const valores = valores2D.flat().filter(v => v !== "" && v !== null && v !== undefined);
+                    if (valores.length === 0) return false;
+                    const num = valores.filter(v => typeof v === "number" || (!isNaN(Number(v)) && isFinite(Number(v))));
+                    return num.length > valores.length * 0.5;
                 };
-
+    
+                const aplicarDataBar = async (rango) => {
+                    const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
+                    cf.dataBar.positiveFormat.fillColor = "#0078d4";
+                    cf.dataBar.negativeFormat.fillColor = "#d13438";
+                    cf.dataBar.showDataBarOnly = false;
+                    await context.sync();
+                };
+    
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
+                    tabla.rows.load("count");
+                    tabla.columns.load("items");
+                    await context.sync();
+    
                     if (tabla.rows.count === 0) { feedback("Tabla vacía.", false); return; }
-
-                    for (let i = 0; i < tabla.columns.count; i++) {
-                        const col = tabla.columns.getItemAt(i).getDataBodyRange();
-                        col.load("values");
+    
+                    for (let i = 0; i < tabla.columns.items.length; i++) {
+                        const dataBody = tabla.columns.items[i].getDataBodyRange();
+                        dataBody.load("values");
                         await context.sync();
-
-                        const valores = col.values.flat().filter(v => v !== "" && v !== null);
-                        const numericos = valores.filter(v => typeof v === 'number' || (!isNaN(parseFloat(v)) && isFinite(v)));
-                        if (numericos.length > valores.length * 0.5) {
-                            if (await aplicarDataBar(col)) aplicadas++;
+    
+                        if (esMayormenteNumerica(dataBody.values)) {
+                            try {
+                                await aplicarDataBar(dataBody);
+                                aplicadas++;
+                            } catch (e) {
+                                console.warn(`No se pudo aplicar DataBar en columna ${i}:`, e.message);
+                            }
                         }
                     }
                 } else {
+                    const numFilas = Math.max(0, STATE.nextRow - 1);
+                    if (numFilas === 0) { feedback("Sin filas de datos.", false); return; }
+    
                     for (let i = 0; i < STATE.headers.length; i++) {
-                        const absoluteColIdx = STATE.startCol + i;
-                        const col = hoja.getRangeByIndexes(1, absoluteColIdx, STATE.nextRow - 1, 1);
+                        const col = hoja.getRangeByIndexes(1, STATE.startCol + i, numFilas, 1);
                         col.load("values");
                         await context.sync();
-
-                        const valores = col.values.flat().filter(v => v !== "" && v !== null);
-                        const numericos = valores.filter(v => typeof v === 'number' || (!isNaN(parseFloat(v)) && isFinite(v)));
-                        if (numericos.length > valores.length * 0.5) {
-                            if (await aplicarDataBar(col)) aplicadas++;
+    
+                        if (esMayormenteNumerica(col.values)) {
+                            try {
+                                await aplicarDataBar(col);
+                                aplicadas++;
+                            } catch (e) {
+                                console.warn(`No se pudo aplicar DataBar en columna ${i}:`, e.message);
+                            }
                         }
                     }
                 }
-
+    
                 if (aplicadas > 0) {
                     feedback(`Barras de datos aplicadas a ${aplicadas} columna(s).`, true);
                 } else {
-                    feedback("No se detectaron columnas numéricas.", false);
+                    feedback("No se detectaron columnas numéricas o no se pudo aplicar el formato.", false);
                 }
             });
         } catch (e) {
