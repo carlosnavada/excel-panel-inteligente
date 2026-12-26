@@ -323,7 +323,7 @@ const acciones = {
     
                     feedback(`✅ Columna '${nombre}' añadida a la tabla '${STATE.tableName}'.`, true);
                } else {
-                    // RANGOS (fórmula transformada en todas las filas)
+                    // RANGOS (fórmula transformada en todas las filas + fallback seguro)
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount, rowIndex, columnIndex");
                     await context.sync();
@@ -344,12 +344,7 @@ const acciones = {
                     celdaCab.values = [[nombre]];
                     celdaCab.format.font.bold = true;
 
-                    // Leer cabeceras actuales (incluyendo la nueva si se insertó en medio)
-                    const totalColsActuales = posicion === "final"
-                        ? usado.columnCount + 1
-                        : usado.columnCount + 1;
-
-                    const headerRange = hoja.getRangeByIndexes(filaCabecera, usado.columnIndex, 1, totalColsActuales);
+                    const headerRange = hoja.getRangeByIndexes(filaCabecera, usado.columnIndex, 1, usado.columnCount + 1);
                     headerRange.load("values, columnIndex");
                     await context.sync();
 
@@ -362,13 +357,32 @@ const acciones = {
                     const formulasCol = [];
                     for (let i = 0; i < numFilasDatos; i++) {
                         const filaExcel = filaDatos + 1 + i;
-                        formulasCol.push([transformarFormulaFila(formula, nombres, idxAbsolutos, filaExcel)]);
+                        const f = transformarFormulaFila(formula, nombres, idxAbsolutos, filaExcel);
+                        formulasCol.push([f]);
                     }
 
-                    rangoDatos.formulas = formulasCol;
-                    await context.sync();
-
-                    feedback(`✅ Columna '${nombre}' insertada con fórmula en ${numFilasDatos} fila(s).`, true);
+                    try {
+                        rangoDatos.formulas = formulasCol;
+                        await context.sync();
+                        feedback(`✅ Columna '${nombre}' insertada con fórmula en ${numFilasDatos} fila(s).`, true);
+                    } catch (eFormula) {
+                        console.warn("⚠️ Falló formulas en bloque en rango, reintentando fila a fila:", eFormula.message);
+                        let aplicadas = 0;
+                        for (let i = 0; i < numFilasDatos; i++) {
+                            try {
+                                rangoDatos.getCell(i, 0).formulas = [formulasCol[i]];
+                                await context.sync();
+                                aplicadas++;
+                            } catch (_) {
+                                // Si una fórmula concreta (p.ej. IFS) falla en este build, la dejamos pendiente
+                            }
+                        }
+                        if (aplicadas > 0) {
+                            feedback(`⚠️ Columna '${nombre}' creada; fórmula aplicada en ${aplicadas}/${numFilasDatos} fila(s).`, true);
+                        } else {
+                            feedback(`⚠️ Columna '${nombre}' creada, pero Excel rechazó la fórmula (${eFormula.message}).`, false);
+                        }
+                    }
                 }
     
                 document.getElementById("col-nombre").value = "";
