@@ -299,32 +299,26 @@ const acciones = {
                     if (body.rowCount > 0) {
                         const nombres = header.values[0].map(h => String(h).trim());
                         const idxAbsolutos = nombres.map((_, i) => header.columnIndex + i);
-    
-                        // Si la fórmula usa [@Columna], intentamos primero fórmula estructurada en la primera celda
-                        // para que Excel propague; si no, escribimos fila a fila con referencia A2, A3...
+                        const filaInicio = body.rowIndex + 1;
                         const usaEstructurada = /\[@[^\]]+\]/.test(formula);
+                    
                         if (usaEstructurada) {
                             try {
-                                body.getCell(0, 0).formulas = [[formula]];
+                                // Intenta propagar como columna calculada de tabla
+                                body.formulas = Array.from({ length: body.rowCount }, () => [formula]);
                                 await context.sync();
+                                return;
                             } catch (_) {
-                                const formulasCol = [];
-                                for (let i = 0; i < body.rowCount; i++) {
-                                    const fila = body.rowIndex + 1 + i;
-                                    formulasCol.push([transformarFormulaFila(formula, nombres, idxAbsolutos, fila)]);
-                                }
-                                body.formulas = formulasCol;
-                                await context.sync();
+                                // Si Excel rechaza la notación estructurada en bloque, cae al fallback por fila
                             }
-                        } else {
-                            const formulasCol = [];
-                            for (let i = 0; i < body.rowCount; i++) {
-                                const fila = body.rowIndex + 1 + i;
-                                formulasCol.push([transformarFormulaFila(formula, nombres, idxAbsolutos, fila)]);
-                            }
-                            body.formulas = formulasCol;
-                            await context.sync();
                         }
+                    
+                        const formulasCol = [];
+                        for (let i = 0; i < body.rowCount; i++) {
+                            formulasCol.push([transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i)]);
+                        }
+                        body.formulas = formulasCol;
+                        await context.sync();
                     }
     
                     feedback(`✅ Columna '${nombre}' añadida a la tabla '${STATE.tableName}'.`, true);
@@ -488,14 +482,28 @@ const acciones = {
             await Excel.run(async (context) => {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
                 let aplicadas = 0;
-    
+
+                const esFechaFormato = (fmt) => {
+                    if (!fmt || typeof fmt !== "string") return false;
+                    const limpio = fmt.replace(/"[^"]*"/g, "").toLowerCase();
+                    return /[dmyh]/.test(limpio) && !limpio.includes("0.00");
+                };
+
+                const esColumnaExcluida = (header, formats2D) => {
+                    const h = String(header || "").toLowerCase().trim();
+                    if (/^(n[º°]?|nro|num|número|numero|id|cod|código|codigo)\b/.test(h)) return true;
+                    if (/\b(fecha|f\.?\s*nac|vencimiento|cobro|emisión|emision)\b/.test(h)) return true;
+                    const fmts = formats2D.flat().filter(Boolean);
+                    return fmts.length > 0 && fmts.every(esFechaFormato);
+                };
+
                 const esMayormenteNumerica = (valores2D) => {
                     const valores = valores2D.flat().filter(v => v !== "" && v !== null && v !== undefined);
                     if (valores.length === 0) return false;
                     const num = valores.filter(v => typeof v === "number" || (!isNaN(Number(v)) && isFinite(Number(v))));
                     return num.length > valores.length * 0.5;
                 };
-    
+
                 const aplicarDataBar = async (rango) => {
                     const cf = rango.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
                     cf.dataBar.positiveFormat.fillColor = "#0078d4";
@@ -503,20 +511,23 @@ const acciones = {
                     cf.dataBar.showDataBarOnly = false;
                     await context.sync();
                 };
-    
+
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
                     tabla.rows.load("count");
-                    tabla.columns.load("items");
+                    tabla.columns.load("items/name");
                     await context.sync();
-    
+
                     if (tabla.rows.count === 0) { feedback("Tabla vacía.", false); return; }
-    
+
                     for (let i = 0; i < tabla.columns.items.length; i++) {
-                        const dataBody = tabla.columns.items[i].getDataBodyRange();
-                        dataBody.load("values");
+                        const colObj = tabla.columns.items[i];
+                        const dataBody = colObj.getDataBodyRange();
+                        dataBody.load("values, numberFormat");
                         await context.sync();
-    
+
+                        if (esColumnaExcluida(colObj.name, dataBody.numberFormat)) continue;
+
                         if (esMayormenteNumerica(dataBody.values)) {
                             try {
                                 await aplicarDataBar(dataBody);
@@ -529,12 +540,14 @@ const acciones = {
                 } else {
                     const numFilas = Math.max(0, STATE.nextRow - 1);
                     if (numFilas === 0) { feedback("Sin filas de datos.", false); return; }
-    
+
                     for (let i = 0; i < STATE.headers.length; i++) {
                         const col = hoja.getRangeByIndexes(1, STATE.startCol + i, numFilas, 1);
-                        col.load("values");
+                        col.load("values, numberFormat");
                         await context.sync();
-    
+
+                        if (esColumnaExcluida(STATE.headers[i], col.numberFormat)) continue;
+
                         if (esMayormenteNumerica(col.values)) {
                             try {
                                 await aplicarDataBar(col);
@@ -545,11 +558,11 @@ const acciones = {
                         }
                     }
                 }
-    
+
                 if (aplicadas > 0) {
                     feedback(`Barras de datos aplicadas a ${aplicadas} columna(s).`, true);
                 } else {
-                    feedback("No se detectaron columnas numéricas o no se pudo aplicar el formato.", false);
+                    feedback("No se detectaron columnas numéricas aplicables.", false);
                 }
             });
         } catch (e) {
@@ -631,8 +644,10 @@ const acciones = {
         try {
             await Excel.run(async (context) => {
                 const rango = context.workbook.getSelectedRange();
-                rango.format.clear();
-                feedback("Formato limpiado.", true);
+                rango.conditionalFormats.clearAll();
+                rango.clear(Excel.ClearApplyTo.formats);
+                await context.sync();
+                feedback("Formato y reglas condicionales limpiados.", true);
             });
         } catch (e) {
             feedback("Error: " + e.message, false);
