@@ -27,9 +27,27 @@ function transformarFormulaFila(f, nombres, idxAbsolutos, fila) {
     });
 }
 
-function desplazarFormulaRango(formula, nombres, idxAbsolutos, filaDestino, filaBase = 2) {
+function detectarFilaBaseFormula(formula, fallbackFila = 2) {
+    // Quita literales entre comillas para no confundir texto con celdas
+    const sinLiterales = String(formula || "").replace(/"[^"]*"/g, "");
+    // Busca referencias relativas tipo C2, AA10, $C2 (excluyendo filas fijadas con $C$2 o C$2)
+    const regex = /(^|[^A-Z0-9_.$!])(\$?[A-Z]{1,3})(\d+)(?![A-Z0-9_.$(])/gi;
+    let match;
+    while ((match = regex.exec(sinLiterales)) !== null) {
+        const fila = parseInt(match[3], 10);
+        if (!Number.isNaN(fila) && fila >= 1) {
+            return fila;
+        }
+    }
+    return fallbackFila;
+}
+
+function desplazarFormulaRango(formula, nombres, idxAbsolutos, filaDestino, filaBase = null) {
     let f = transformarFormulaFila(formula, nombres, idxAbsolutos, filaDestino);
-    const deltaFila = filaDestino - filaBase;
+    const base = (typeof filaBase === "number" && !Number.isNaN(filaBase))
+        ? filaBase
+        : detectarFilaBaseFormula(f, filaDestino);
+    const deltaFila = filaDestino - base;
     if (deltaFila === 0) return f;
 
     // 1. Proteger literales entre comillas dobles
@@ -347,7 +365,12 @@ const acciones = {
     
                     feedback(`✅ Columna '${nombre}' añadida a la tabla '${STATE.tableName}'.`, true);
                } else {
-                    // RANGOS (fórmula transformada en todas las filas + fallback seguro)
+                    // RANGOS (fórmula transformada y desplazada en todas las filas + fallback seguro)
+                    if (STATE.headers.some(h => h.toLowerCase() === nombre.toLowerCase())) {
+                        feedback(`La columna '${nombre}' ya existe en el rango.`, false);
+                        return;
+                    }
+
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount, rowIndex, columnIndex");
                     await context.sync();
@@ -378,10 +401,13 @@ const acciones = {
                     const numFilasDatos = Math.max(1, usado.rowCount - 1);
                     const rangoDatos = hoja.getRangeByIndexes(filaDatos, colIdx, numFilasDatos, 1);
 
+                    // Detecta automáticamente la primera fila citada en la fórmula (con fallback a filaDatos + 1)
+                    const filaBase = detectarFilaBaseFormula(formula, filaDatos + 1);
                     const formulasCol = [];
+
                     for (let i = 0; i < numFilasDatos; i++) {
                         const filaExcel = filaDatos + 1 + i;
-                        const f = transformarFormulaFila(formula, nombres, idxAbsolutos, filaExcel);
+                        const f = desplazarFormulaRango(formula, nombres, idxAbsolutos, filaExcel, filaBase);
                         formulasCol.push([f]);
                     }
 
@@ -398,7 +424,7 @@ const acciones = {
                                 await context.sync();
                                 aplicadas++;
                             } catch (_) {
-                                // Si una fórmula concreta (p.ej. IFS) falla en este build, la dejamos pendiente
+                                // Si Excel rechaza la fórmula en una fila concreta (p. ej. por idioma/sintaxis)
                             }
                         }
                         if (aplicadas > 0) {
