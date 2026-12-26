@@ -497,13 +497,12 @@ const acciones = {
                 };
     
                 const aplicarDataBar = async (rango) => {
-                -    const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
-                +    const cf = rango.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
-                     cf.dataBar.positiveFormat.fillColor = "#0078d4";
-                     cf.dataBar.negativeFormat.fillColor = "#d13438";
-                     cf.dataBar.showDataBarOnly = false;
-                     await context.sync();
-                 };
+                    const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
+                    cf.dataBar.positiveFormat.fillColor = "#0078d4";
+                    cf.dataBar.negativeFormat.fillColor = "#d13438";
+                    cf.dataBar.showDataBarOnly = false;
+                    await context.sync();
+                };
     
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
@@ -557,6 +556,76 @@ const acciones = {
             feedback("Error: " + e.message, false);
         }
     },
+
+    // 7. EXPORTAR CSV
+    exportarCSV: async () => {
+        try {
+            await Excel.run(async (context) => {
+                const hoja = context.workbook.worksheets.getActiveWorksheet();
+                let datos;
+
+                if (STATE.type === "tabla") {
+                    const tabla = hoja.tables.getItem(STATE.tableName);
+                    const rango = tabla.getRange();
+                    rango.load("values");
+                    await context.sync();
+                    datos = rango.values;
+                } else {
+                    const usado = hoja.getUsedRange();
+                    usado.load("values");
+                    await context.sync();
+                    datos = usado.values;
+                }
+
+                const csv = datos.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(";")).join("\n");
+                const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `export_${STATE.tableName || "datos"}_${Date.now()}.csv`;
+                link.click();
+                feedback("CSV descargado.", true);
+            });
+        } catch (e) {
+            feedback("Error: " + e.message, false);
+        }
+    },
+
+
+    // 7. EXPORTAR CSV
+    exportarCSV: async () => {
+        try {
+            await Excel.run(async (context) => {
+                const hoja = context.workbook.worksheets.getActiveWorksheet();
+                let datos;
+
+                if (STATE.type === "tabla") {
+                    const tabla = hoja.tables.getItem(STATE.tableName);
+                    const rango = tabla.getRange();
+                    rango.load("values");
+                    await context.sync();
+                    datos = rango.values;
+                } else {
+                    const usado = hoja.getUsedRange();
+                    usado.load("values");
+                    await context.sync();
+                    datos = usado.values;
+                }
+
+                const csv = datos.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(";")).join("\n");
+                const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `export_${STATE.tableName || "datos"}_${Date.now()}.csv`;
+                link.click();
+                feedback("CSV descargado.", true);
+            });
+        } catch (e) {
+            feedback("Error: " + e.message, false);
+        }
+    },
+
 
     // 7. EXPORTAR CSV
     exportarCSV: async () => {
