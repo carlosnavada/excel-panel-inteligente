@@ -322,34 +322,53 @@ const acciones = {
                     }
     
                     feedback(`✅ Columna '${nombre}' añadida a la tabla '${STATE.tableName}'.`, true);
-                } else {
-                    // RANGOS
+               } else {
+                    // RANGOS (fórmula transformada en todas las filas)
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount, rowIndex, columnIndex");
                     await context.sync();
-    
+
                     const filaCabecera = usado.rowIndex;
                     const filaDatos = usado.rowIndex + 1;
-    
+
                     let colIdx = posicion === "final"
                         ? usado.columnIndex + usado.columnCount
                         : usado.columnIndex + parseInt(posicion, 10) + 1;
-    
+
                     if (posicion !== "final") {
                         hoja.getRangeByIndexes(0, colIdx, 1, 1).getEntireColumn().insert(Excel.InsertShiftDirection.right);
                         await context.sync();
                     }
-    
+
                     const celdaCab = hoja.getCell(filaCabecera, colIdx);
                     celdaCab.values = [[nombre]];
                     celdaCab.format.font.bold = true;
-    
+
+                    // Leer cabeceras actuales (incluyendo la nueva si se insertó en medio)
+                    const totalColsActuales = posicion === "final"
+                        ? usado.columnCount + 1
+                        : usado.columnCount + 1;
+
+                    const headerRange = hoja.getRangeByIndexes(filaCabecera, usado.columnIndex, 1, totalColsActuales);
+                    headerRange.load("values, columnIndex");
+                    await context.sync();
+
+                    const nombres = headerRange.values[0].map(h => String(h).trim());
+                    const idxAbsolutos = nombres.map((_, i) => headerRange.columnIndex + i);
+
                     const numFilasDatos = Math.max(1, usado.rowCount - 1);
                     const rangoDatos = hoja.getRangeByIndexes(filaDatos, colIdx, numFilasDatos, 1);
-                    rangoDatos.formulas = [[formula]];
+
+                    const formulasCol = [];
+                    for (let i = 0; i < numFilasDatos; i++) {
+                        const filaExcel = filaDatos + 1 + i;
+                        formulasCol.push([transformarFormulaFila(formula, nombres, idxAbsolutos, filaExcel)]);
+                    }
+
+                    rangoDatos.formulas = formulasCol;
                     await context.sync();
-    
-                    feedback(`✅ Columna '${nombre}' insertada en el rango.`, true);
+
+                    feedback(`✅ Columna '${nombre}' insertada con fórmula en ${numFilasDatos} fila(s).`, true);
                 }
     
                 document.getElementById("col-nombre").value = "";
