@@ -497,7 +497,7 @@ const acciones = {
                 };
     
                 const aplicarDataBar = async (rango) => {
-                    const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
+                    const cf = rango.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
                     cf.dataBar.positiveFormat.fillColor = "#0078d4";
                     cf.dataBar.negativeFormat.fillColor = "#d13438";
                     cf.dataBar.showDataBarOnly = false;
