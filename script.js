@@ -84,7 +84,7 @@ async function analizarLibro() {
                         headers = hr.values[0].map(h => String(h).trim()).filter(h => h !== "");
                     }
 
-                    // Calcular nextRow
+                    // Calcular nextRow (con load explícito de rows.count)
                     try {
                         tablaRef.rows.load("count");
                         await context.sync();
@@ -256,7 +256,7 @@ const acciones = {
         }
     },
 
-    // 2. AÑADIR COLUMNA PERSONALIZADA (RUN COMPLETAMENTE AISLADO)
+    // 2. AÑADIR COLUMNA PERSONALIZADA (patrón load→sync→add corregido)
     anadirColumna: async () => {
         const nombre = document.getElementById("col-nombre").value.trim();
         const formula = document.getElementById("col-formula").value.trim();
@@ -266,42 +266,34 @@ const acciones = {
         if (!formula) { feedback("Introduce una fórmula.", false); return; }
         if (!formula.startsWith("=")) { feedback("La fórmula debe comenzar con '='", false); return; }
 
-        // PASO 1: Crear columna en un run COMPLETAMENTE AISLADO (sin ningún load previo)
-        try {
-            await Excel.run(async (context) => {
-                const hoja = context.workbook.worksheets.getActiveWorksheet();
-                if (STATE.type === "tabla") {
-                    const tabla = hoja.tables.getItem(STATE.tableName);
-                    tabla.columns.add(undefined, nombre);
-                    await context.sync();
-                    console.log("✅ Columna creada:", nombre);
-                }
-            });
-        } catch (e) {
-            if (e.message.includes("ya existe") || e.code === "ItemAlreadyExists") {
-                feedback(`La columna '${nombre}' ya existe.`, false);
-                return;
-            }
-            feedback("❌ Error al crear columna: " + e.message, false);
-            return;
-        }
-
-        // PASO 2: Insertar fórmula en otro run separado
         try {
             await Excel.run(async (context) => {
                 const hoja = context.workbook.worksheets.getActiveWorksheet();
 
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
-                    
-                    // Leer header
+
+                    // Cargar header + columnas en UN solo sync
                     const header = tabla.getHeaderRowRange();
                     header.load("values, columnIndex");
+                    tabla.columns.load("items/name");
                     await context.sync();
+
                     const nombres = header.values[0].map(h => String(h).trim());
                     const idxAbsolutos = nombres.map((_, i) => header.columnIndex + i);
 
-                    // Obtener la columna recién creada
+                    // Comprobar duplicado vía array (sin getItemOrNullObject)
+                    if (tabla.columns.items.some(c => c.name.toLowerCase() === nombre.toLowerCase())) {
+                        feedback(`La columna '${nombre}' ya existe.`, false);
+                        return;
+                    }
+
+                    // ADD como primera mutación tras el sync
+                    tabla.columns.add(undefined, nombre);
+                    await context.sync();
+                    console.log("✅ Columna creada:", nombre);
+
+                    // Recargar la columna nueva
                     const col = tabla.columns.getItem(nombre);
                     const body = col.getDataBodyRange();
                     body.load("rowCount, rowIndex");
@@ -310,7 +302,7 @@ const acciones = {
 
                     if (body.rowCount > 0) {
                         const filaInicio = body.rowIndex + 1;
-                        // Acumular fórmulas
+                        // Acumular asignaciones y UN solo sync final
                         for (let i = 0; i < body.rowCount; i++) {
                             const f = transformarFormulaFila(formula, nombres, idxAbsolutos, filaInicio + i);
                             body.getCell(i, 0).formulas = [[f]];
@@ -326,8 +318,13 @@ const acciones = {
                     } else {
                         feedback(`⚠️ Columna '${nombre}' creada. Tabla sin filas de datos.`, true);
                     }
+
+                    if (posicion !== "final") {
+                        feedback("ℹ️ En tablas la columna se añade al final (las refs estructuradas no dependen de posición).", true);
+                    }
+
                 } else {
-                    // RANGOS (intacto)
+                    // RANGOS (bloque intacto, ya funciona)
                     const usado = hoja.getUsedRange();
                     usado.load("columnCount, rowCount, rowIndex, columnIndex");
                     await context.sync();
@@ -480,7 +477,7 @@ const acciones = {
         }
     },
 
-    // 6. FORMATO CONDICIONAL (CORREGIDO PARA TABLAS)
+    // 6. FORMATO CONDICIONAL
     formatoCondicional: async () => {
         try {
             await Excel.run(async (context) => {
@@ -492,10 +489,7 @@ const acciones = {
                         const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
                         cf.dataBar.barColor = "#0078d4";
                         return true;
-                    } catch (e) { 
-                        console.warn("No se pudo aplicar DataBar:", e.message);
-                        return false; 
-                    }
+                    } catch (e) { return false; }
                 };
 
                 if (STATE.type === "tabla") {
@@ -504,18 +498,15 @@ const acciones = {
                     await context.sync();
                     if (tabla.rows.count === 0) { feedback("Tabla vacía.", false); return; }
 
-                    // Iterar sobre columnas
                     for (let i = 0; i < tabla.columns.count; i++) {
-                        const col = tabla.columns.getItemAt(i);
-                        const dataBody = col.getDataBodyRange();
-                        dataBody.load("values");
+                        const col = tabla.columns.getItemAt(i).getDataBodyRange();
+                        col.load("values");
                         await context.sync();
 
-                        const valores = dataBody.values.flat().filter(v => v !== "" && v !== null);
+                        const valores = col.values.flat().filter(v => v !== "" && v !== null);
                         const numericos = valores.filter(v => typeof v === 'number' || (!isNaN(parseFloat(v)) && isFinite(v)));
-                        
                         if (numericos.length > valores.length * 0.5) {
-                            if (await aplicarDataBar(dataBody)) aplicadas++;
+                            if (await aplicarDataBar(col)) aplicadas++;
                         }
                     }
                 } else {
