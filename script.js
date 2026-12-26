@@ -411,6 +411,8 @@ const acciones = {
                         formulasCol.push([f]);
                     }
 
+                    console.log("DEBUG RANGO formulasCol:", { filaBase, numFilasDatos, formulasCol });
+
                     try {
                         rangoDatos.formulas = formulasCol;
                         await context.sync();
