@@ -611,12 +611,14 @@ const acciones = {
                     rangoCol = hoja.getRangeByIndexes(1, absoluteColIdx, STATE.nextRow - 1, 1);
                 }
 
-                const regla = rangoCol.format.conditionalFormats.addExcelCellIsRule(
-                    Excel.ConditionalFormatOperator.lessThan,
-                    ["10"],
-                    null,
-                    { color: "#FF0000" }
-                );
+                const regla = rangoCol.conditionalFormats.add(Excel.ConditionalFormatType.cellValue);
+                regla.cellValue.rule = {
+                    formula1: "10",
+                    operator: Excel.ConditionalCellValueOperator.lessThan
+                };
+                regla.cellValue.format.font.color = "#FF0000";
+
+                await context.sync();
                 feedback("Stock bajo (<10) resaltado.", true);
             });
         } catch (e) {
