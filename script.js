@@ -497,12 +497,13 @@ const acciones = {
                 };
     
                 const aplicarDataBar = async (rango) => {
-                    const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
-                    cf.dataBar.positiveFormat.fillColor = "#0078d4";
-                    cf.dataBar.negativeFormat.fillColor = "#d13438";
-                    cf.dataBar.showDataBarOnly = false;
-                    await context.sync();
-                };
+                -    const cf = rango.format.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
+                +    const cf = rango.conditionalFormats.add(Excel.ConditionalFormatType.dataBar);
+                     cf.dataBar.positiveFormat.fillColor = "#0078d4";
+                     cf.dataBar.negativeFormat.fillColor = "#d13438";
+                     cf.dataBar.showDataBarOnly = false;
+                     await context.sync();
+                 };
     
                 if (STATE.type === "tabla") {
                     const tabla = hoja.tables.getItem(STATE.tableName);
