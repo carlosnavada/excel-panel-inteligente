@@ -639,11 +639,26 @@ const acciones = {
         }
     },
 
-    // 9. LIMPIAR FORMATO
+    // 9. LIMPIAR FORMATO (toda la tabla o rango actual; fallback a selección)
     limpiarFormato: async () => {
         try {
             await Excel.run(async (context) => {
-                const rango = context.workbook.getSelectedRange();
+                const hoja = context.workbook.worksheets.getActiveWorksheet();
+                let rango;
+
+                if (STATE.type === "tabla" && STATE.tableName) {
+                    const tabla = hoja.tables.getItem(STATE.tableName);
+                    rango = tabla.getDataBodyRange();
+                } else {
+                    try {
+                        rango = hoja.getUsedRange();
+                        rango.load("rowCount");
+                        await context.sync();
+                    } catch (_) {
+                        rango = context.workbook.getSelectedRange();
+                    }
+                }
+
                 rango.conditionalFormats.clearAll();
                 rango.clear(Excel.ClearApplyTo.formats);
                 await context.sync();
