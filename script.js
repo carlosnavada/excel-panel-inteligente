@@ -576,7 +576,7 @@ const acciones = {
 
                 const esColumnaExcluida = (header, formats2D) => {
                     const h = String(header || "").toLowerCase().trim();
-                    if (/^(n[º°]?|nro|num|número|numero|id|cod|código|codigo)\b/.test(h)) return true;
+                    if (/^(n[º°]?|nro|num|número|numero|id|cod|código|codigo|IVA)\b/.test(h)) return true;
                     if (/\b(fecha|f\.?\s*nac|vencimiento|cobro|emisión|emision)\b/.test(h)) return true;
                     const fmts = formats2D.flat().filter(Boolean);
                     return fmts.length > 0 && fmts.every(esFechaFormato);
