@@ -76,7 +76,7 @@ const HERRAMIENTAS = [
     { id: "csv", label: "📤 Exportar a CSV", profiles: ["factura", "inventario"], action: "exportarCSV" },
     { id: "stock_bajo", label: "⚠️ Resaltar stock bajo (<10)", profiles: ["inventario"], action: "resaltarStockBajo" },
     { id: "limpiar", label: "🧹 Limpiar formato selección", profiles: ["generico", "factura", "inventario"], action: "limpiarFormato" },
-    { id: "hojas", label: "📑 Listar hojas", profiles: ["generico"], action: "listarHojas" }
+    { id: "hojas", label: "📑 Listar hojas", profiles: ["generico", "factura", "inventario"], action: "listarHojas" }
 ];
 
 // ====== INICIALIZACIÓN ======
